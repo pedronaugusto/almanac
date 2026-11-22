@@ -133,6 +133,8 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
+    // A project that depends on almanac by path, with aegis to fetch: the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "almanac", .program = p.path("ci/consumer.zig"), .packages = &.{p.dependency("aegis", .{ .target = target, .optimize = optimize })} });
 }
 
 /// almanac again, in the mode a benchmark builds in: an imported module keeps its own mode.

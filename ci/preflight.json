@@ -1,4 +1,5 @@
 {
+  "policy": "family",
   "sources": [
     "src"
   ],
@@ -11,6 +12,13 @@
   ],
   "test_dependencies": [
     "shakedown"
+  ],
+  "extra_checks": [
+    [
+      "zig",
+      "build",
+      "check-consumer"
+    ]
   ],
   "shipped": {
     "LICENSES": "the Unicode License v3 of the CLDR data src/zone/windows.zig is compiled from, which asks that it travel with copies of the code made from it"

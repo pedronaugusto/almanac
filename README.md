@@ -6,7 +6,7 @@ Temporal's semantics: an explicit policy at every ambiguous point, and no hidden
 
 ## Status
 
-Unreleased. Everything the design names is built: the calendar, civil arithmetic and spans, instants, time zones
+0.1.0 is the first release. Everything the design names is built: the calendar, civil arithmetic and spans, instants, time zones
 (TZif files, POSIX TZ strings), the zone database over the system's files and an embedded copy of the IANA database,
 Windows' zone mapping, zoned times, and text (RFC 3339, RFC 9557, ISO 8601 durations, the strict RFC 3339 checks). [The design](docs/design.md) says what is built.
 
@@ -59,6 +59,11 @@ hours into weeks or months follows BubbleRelativeDuration, which sets the time t
 
 Every zone of the embedded IANA database agrees with zic's compilation of the same release, in
 offsets, abbreviations and DST flags.
+
+## Stability
+
+almanac is 0.x and tracks Zig 0.17.x. A breaking change comes only in a minor release (0.1 to 0.2), with a
+CHANGELOG entry saying what changed and what to write instead; a patch release never breaks.
 
 ## License
 

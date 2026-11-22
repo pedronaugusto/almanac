@@ -9,39 +9,8 @@ follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `Date`, `Time`, `DateTime` and `Span` declare `text_form`, `.{ .max_len = max_text_len }`: the declaration a format reads and writes a value as text by (strand's text form), through their existing `parse` and `format`. A plain literal: almanac imports nothing for it. None names a JSON Schema format, as none would hold for every value: Schema's `date` covers only the years 0000 to 9999, its `time` and `date-time` carry an offset, and its `duration` takes no sign or fraction. Tests: the declarations and signatures, and each one's documented examples.
-
-### Changed
-
-- Pins aegis f52eabe, still 0.2.4 (its addition: `id.raws`), the one aegis the family builds on; development on preflight's ci-standard f991816 and shakedown 327bc61. Nothing this package calls changed.
-- Development on preflight's ci-standard 9c18016 and shakedown b99b768.
-- The zone sources are chosen where a program makes its `Database`, and the build has no `-Dtzdb` option (nor
-  `Tzdb`): `Database.Options.source` is gone, and `Database.Options.embedded` takes almanac's copy of the IANA
-  database, `&almanac.tzdb`. The sources are what the options give: `zoneinfo` alone reads the system's files,
-  `embedded` alone the embedded data, and both read the system's files first and the embedded data where the
-  system has no such zone. The data (about 280 KiB) is compiled only into a program that names `almanac.tzdb`.
-  Before: `.{ .source = .embedded }`, `.{ .zoneinfo = .of(dir), .source = .system }`, `.{ .zoneinfo = .of(dir) }`.
-  After: `.{ .embedded = &almanac.tzdb }`, `.{ .zoneinfo = .of(dir) }`, `.{ .zoneinfo = .of(dir), .embedded =
-  &almanac.tzdb }`. `Database.embeddedBytes(name)` and `Database.embeddedVersion()` are `almanac.tzdb.find(name)`
-  and `almanac.tzdb.version()` (with `count()`, on `almanac.Embedded`).
-- Time is carried as aegis units through the arithmetic: a length as `Duration(.nanosecond, i128)`, a place on the
-  timeline as `Instant(.real, .nanosecond, i128)`, an offset converted from its ranged seconds, so seconds and
-  nanoseconds cannot be mixed. `resolve.wallClock`, `resolve.checked`, `resolve.resolveWallClock`, `resolve.resolve`,
-  `resolve.resolveWithOffset` and `resolve.startOfDay` take and return `resolve.Epoch`;
-  `TimeZone.candidatesAt`, `TimeZone.offsetAtNanoseconds` (now returning an `Offset`) and `TimeZone.nextChange` take
-  one, and `TimeZone.Candidates.instants` holds them.
-- `Database.Options.zoneinfo` and `Database.Options.localtime` are `aegis.own.Unowned(Io.Dir)`: directories the
-  caller opens and closes, given as `.of(dir)`.
-- `text`'s written offset holds its length as a nanosecond `Duration`.
-
-### Fixed
-
-- On Windows, a link in the zoneinfo directory whose target climbs out of it is refused, as on POSIX: Windows gives a link's target with `\` for its separator (and an absolute one with a drive), which the check read as one name and followed.
-
-### Added
-
 - `Time.sinceMidnight`, `Time.fromSinceMidnight` and `Time.wrapped`; `Offset.nanoseconds` and `Offset.eql`;
   `instant.inside` and `instant.checked`.
-
 - The calendar: the proleptic Gregorian calendar's date to day count conversions by Neri and Schneider's Euclidean
   affine functions, ISO weekdays and week dates, days of the year, leap years and month lengths, over the years -9999
   to 9999; `Date`, `Time` and `DateTime`, each field a ranged integer and a date's day checked against its month;
@@ -77,14 +46,39 @@ follow [Semantic Versioning](https://semver.org/).
   of every type, 10660 cases from 1259 of the 1402 applicable files; 10317 pass, 341 are refused by design
   (listed by file), 2 use calendar eras.
 - `Time.add`, `subtract`, `until`, `since` and `round`; `DateTime.round`; `Span.total`.
-
 - `lint_rules` for glint; the benchmark rows (`bench/main.zig`, compiled in CI); a usage example run with the
   tests and shown in the README.
 
 ### Changed
 
+- Pins aegis f52eabe, still 0.2.4 (its addition: `id.raws`), the one aegis the family builds on; development on preflight's ci-standard f991816 and shakedown 327bc61. Nothing this package calls changed.
+- Development on preflight's ci-standard 9c18016 and shakedown b99b768.
+- almanac's own development holds it to the family's policy: `"policy": "family"` in ci/preflight.json, beside the hardened profile ci/workflow.json already declares; the hardened and hardened-tsan legs pass. `zig build check-consumer` builds ci/consumer.zig as a project that depends on almanac alone would, and runs among the gate's extra checks.
+- The zone sources are chosen where a program makes its `Database`, and the build has no `-Dtzdb` option (nor
+  `Tzdb`): `Database.Options.source` is gone, and `Database.Options.embedded` takes almanac's copy of the IANA
+  database, `&almanac.tzdb`. The sources are what the options give: `zoneinfo` alone reads the system's files,
+  `embedded` alone the embedded data, and both read the system's files first and the embedded data where the
+  system has no such zone. The data (about 280 KiB) is compiled only into a program that names `almanac.tzdb`.
+  Before: `.{ .source = .embedded }`, `.{ .zoneinfo = .of(dir), .source = .system }`, `.{ .zoneinfo = .of(dir) }`.
+  After: `.{ .embedded = &almanac.tzdb }`, `.{ .zoneinfo = .of(dir) }`, `.{ .zoneinfo = .of(dir), .embedded =
+  &almanac.tzdb }`. `Database.embeddedBytes(name)` and `Database.embeddedVersion()` are `almanac.tzdb.find(name)`
+  and `almanac.tzdb.version()` (with `count()`, on `almanac.Embedded`).
+- Time is carried as aegis units through the arithmetic: a length as `Duration(.nanosecond, i128)`, a place on the
+  timeline as `Instant(.real, .nanosecond, i128)`, an offset converted from its ranged seconds, so seconds and
+  nanoseconds cannot be mixed. `resolve.wallClock`, `resolve.checked`, `resolve.resolveWallClock`, `resolve.resolve`,
+  `resolve.resolveWithOffset` and `resolve.startOfDay` take and return `resolve.Epoch`;
+  `TimeZone.candidatesAt`, `TimeZone.offsetAtNanoseconds` (now returning an `Offset`) and `TimeZone.nextChange` take
+  one, and `TimeZone.Candidates.instants` holds them.
+- `Database.Options.zoneinfo` and `Database.Options.localtime` are `aegis.own.Unowned(Io.Dir)`: directories the
+  caller opens and closes, given as `.of(dir)`.
+- `text`'s written offset holds its length as a nanosecond `Duration`.
 - Text reading follows test262: U+2212 is no minus sign; offsets are read to the nanosecond; only the first
   calendar annotation names the calendar, and a time or an instant reads past any; annotation values may be
   of any length; a time without `T` is read unless it is also a date.
 - Arithmetic follows test262: NudgeToCalendarUnit's window moves on where a constrained month's end leaves the
   destination past it; two nameless zones of the same rules are the same zone.
+
+### Fixed
+
+- On Windows, a link in the zoneinfo directory whose target climbs out of it is refused, as on POSIX: Windows gives a link's target with `\` for its separator (and an absolute one with a drive), which the check read as one name and followed.
+

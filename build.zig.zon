@@ -1,6 +1,6 @@
 .{
     .name = .almanac,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0xc7b7f8ba399207b1,
     .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "CHANGELOG.md", "LICENSE", "LICENSES" },
