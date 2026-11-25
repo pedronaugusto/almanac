@@ -1,11 +1,9 @@
-# Everything this repository holds is LF on every platform: the tables made
-# again from tzdata/ and cldr/ are compared byte for byte, and the texts the
-# tests read are the bytes they name.
-* text=auto eol=lf
+# Made by preflight's `generate`, which the lint and the gate hold this file to: the files
+# held as bytes are `binary` in ci/preflight.json.
 
-# The compiled zone database and the TZif test zones are bytes.
-src/zone/tzdb.bin binary
-testdata/zoneinfo/** binary
+# Everything this repository holds is LF on every system, so no diff and no gate reads
+# a line ending as a change, and no checkout writes CRLF into a file a test reads.
+* text=auto eol=lf
 
 # Two changes that add lines under one group of CHANGELOG.md both keep them, with no
 # conflict to resolve; `bay release` orders the section.
