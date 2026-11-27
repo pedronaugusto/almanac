@@ -77,6 +77,7 @@ follow [Semantic Versioning](https://semver.org/).
   of any length; a time without `T` is read unless it is also a date.
 - Arithmetic follows test262: NudgeToCalendarUnit's window moves on where a constrained month's end leaves the
   destination past it; two nameless zones of the same rules are the same zone.
+- Pins aegis 0.5.0.
 
 ### Fixed
 
