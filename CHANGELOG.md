@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-27
+
 ### Added
 
 - `Date`, `Time`, `DateTime` and `Span` declare `text_form`, `.{ .max_len = max_text_len }`: the declaration a format reads and writes a value as text by (strand's text form), through their existing `parse` and `format`. A plain literal: almanac imports nothing for it. None names a JSON Schema format, as none would hold for every value: Schema's `date` covers only the years 0000 to 9999, its `time` and `date-time` carry an offset, and its `duration` takes no sign or fraction. Tests: the declarations and signatures, and each one's documented examples.
@@ -82,4 +84,3 @@ follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - On Windows, a link in the zoneinfo directory whose target climbs out of it is refused, as on POSIX: Windows gives a link's target with `\` for its separator (and an absolute one with a drive), which the check read as one name and followed.
-
