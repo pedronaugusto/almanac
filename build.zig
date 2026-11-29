@@ -123,7 +123,6 @@ pub fn dev(b: *std.Build, tools: type) void {
     check.dependOn(&example.step);
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
-        .portable_tests = true,
         .hardened = .{ .fuzz_step = "test", .tsan_step = "test" },
         // The benchmark rows (design §8): CI compiles them; timings are the running machine's.
         .bench = .{
