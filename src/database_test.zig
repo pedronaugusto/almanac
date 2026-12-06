@@ -124,7 +124,7 @@ test "the local zone: $TZ as POSIX reads it, else the localtime link" {
     defer empty.release();
     try testing.expectEqualStrings("UTC", (try empty.get().infoAt(almanac.instant.min)).abbreviation);
     try testing.expectError(error.ZoneNotFound, db.local(io, .init("Not a zone")));
-    if (@import("builtin").os.tag == .windows) {
+    if (@import("builtin").target.os.tag == .windows) {
         // Unset on Windows, which has no localtime link: the system's own zone, by its time zone
         // key through CLDR, read from the embedded data, never a file of the zoneinfo tree.
         var windows = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .embedded = tzdb });
