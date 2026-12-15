@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Development on preflight fab26f2, and the workflow generated for its ci, release and nightly tiers.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added
