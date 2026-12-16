@@ -9,7 +9,7 @@ follow [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`), the family's Zig.
-- Development on preflight c0d97bb, and the workflow generated for its ci, release and nightly tiers.
+- Development on preflight dac2821, and the workflow generated for its ci, release and nightly tiers.
 
 ## [0.1.0] - 2026-11-27
 
