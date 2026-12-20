@@ -1,4 +1,5 @@
 {
+  "site": {"description": "Civil time for Zig: instants, dates, time zones, RFC 3339/9557 text, durations", "category": "time", "license": "MIT AND Unicode-3.0"},
   "policy": "family",
   "sources": [
     "src"
