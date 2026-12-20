@@ -6,12 +6,15 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-20
+
 ### Changed
 
 - Development on preflight 0.23.1, the workflow generated for it; `site` in ci/preflight.json says what the package
   is in a release's `site.json`.
 - Development on preflight 0.21.1, the workflow generated for it. The consumer check no longer lists its packages by
   hand (`.packages`, gone in preflight 0.21): its build reads what a fetch of the package brings from its manifest.
+- Pins aegis 0.5.1.
 
 ## [0.1.0] - 2026-11-27
 
