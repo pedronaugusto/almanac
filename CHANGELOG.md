@@ -6,6 +6,11 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Development on preflight 0.21.1, the workflow generated for it. The consumer check no longer lists its packages by
+  hand (`.packages`, gone in preflight 0.21): its build reads what a fetch of the package brings from its manifest.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added
