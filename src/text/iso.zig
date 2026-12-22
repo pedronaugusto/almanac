@@ -7,6 +7,7 @@ const aegis = @import("aegis");
 const units = @import("../units.zig");
 const calendar = @import("../calendar.zig");
 const Offset = units.Offset;
+const Untrusted = aegis.input.Untrusted([]const u8);
 
 /// A date read and checked: its day against its month, its year in almanac's range.
 pub const CivilDate = struct { year: i16, month: u8, day: u8 };
@@ -40,12 +41,14 @@ fn toNs(d: anytype) OffsetNs {
 /// A fraction of a duration's unit, in nanoseconds.
 const FractionNs = aegis.units.Duration(.nanosecond, u128);
 
-/// `Invalid`: the text is not what was asked for; `Diagnostic` says where and what was expected.
+/// `Invalid`: the text is not what was asked for; `Diagnostics` says where and what was expected.
 pub const ParseError = error{Invalid};
 
-pub const Diagnostic = struct {
+/// Where a reading stopped and what it expected there, written when a text is refused.
+pub const Diagnostics = struct {
     /// The byte the reading stopped at.
     offset: usize = 0,
+    /// Static text: it borrows nothing.
     expected: []const u8 = "",
 };
 
@@ -53,7 +56,8 @@ pub const Options = struct {
     /// An annotation of a key almanac does not know (`[foo=bar]`): passed over, or refused. A
     /// critical one (`[!foo=bar]`) is always refused.
     unknown_annotations: enum { ignore, refuse } = .ignore,
-    diagnostic: ?*Diagnostic = null,
+    /// Written where the text is refused, during the call only.
+    diagnostics: ?*Diagnostics = null,
 };
 
 /// A written UTC offset: `Z`, or a signed offset in nanoseconds and whether it was written to the
@@ -88,24 +92,33 @@ pub const DateTimeText = struct {
 
 /// Records where reading stopped and refuses.
 pub fn refuse(options: Options, offset: usize, expected: []const u8) ParseError {
-    if (options.diagnostic) |d| d.* = .{ .offset = offset, .expected = expected };
+    if (options.diagnostics) |d| d.* = .{ .offset = offset, .expected = expected };
     return error.Invalid;
 }
 
 const Reader = struct {
-    text: []const u8,
+    /// Whatever the caller was given: read byte by byte here, each checked as it is read.
+    text: Untrusted,
     at: usize = 0,
     options: Options,
     /// Whether the value read has a calendar (a date does; a time or an instant does not).
     check_calendar: bool = true,
 
     fn fail(r: *Reader, expected: []const u8) ParseError {
-        if (r.options.diagnostic) |d| d.* = .{ .offset = r.at, .expected = expected };
+        if (r.options.diagnostics) |d| d.* = .{ .offset = r.at, .expected = expected };
         return error.Invalid;
     }
 
+    fn bytes(r: *const Reader) []const u8 {
+        return r.text.readForParse();
+    }
+
     fn peek(r: *const Reader) ?u8 {
-        return if (r.at < r.text.len) r.text[r.at] else null;
+        return if (r.at < r.bytes().len) r.bytes()[r.at] else null;
+    }
+
+    fn atEnd(r: *const Reader) bool {
+        return r.at == r.bytes().len;
     }
 
     fn eat(r: *Reader, c: u8) bool {
@@ -122,7 +135,7 @@ const Reader = struct {
     }
 
     fn isDigit(r: *const Reader, ahead: usize) bool {
-        return r.at + ahead < r.text.len and std.ascii.isDigit(r.text[r.at + ahead]);
+        return r.at + ahead < r.bytes().len and std.ascii.isDigit(r.bytes()[r.at + ahead]);
     }
 
     /// Exactly `n` digits.
@@ -252,8 +265,8 @@ const Reader = struct {
         var critical_calendar = false;
         while (r.eat('[')) : (first = false) {
             const critical = r.eat('!');
-            const close = std.mem.findScalarPos(u8, r.text, r.at, ']') orelse return r.fail("']'");
-            const body = r.text[r.at..close];
+            const close = std.mem.findScalarPos(u8, r.bytes(), r.at, ']') orelse return r.fail("']'");
+            const body = r.bytes()[r.at..close];
             if (std.mem.findScalar(u8, body, '=')) |eq| {
                 const key = body[0..eq];
                 const value = body[eq + 1 ..];
@@ -277,9 +290,9 @@ const Reader = struct {
 
     fn zoneAnnotation(r: *Reader, body: []const u8) ParseError!ZoneAnnotation {
         if (body.len > 0 and (body[0] == '+' or body[0] == '-')) {
-            var inner: Reader = .{ .text = body, .options = r.options };
+            var inner: Reader = .{ .text = .init(body), .options = r.options };
             const o = (try inner.offset()) orelse return r.fail("an offset");
-            if (inner.at != body.len or o.numeric.seconds) return r.fail("an offset to the minute");
+            if (!inner.atEnd() or o.numeric.seconds) return r.fail("an offset to the minute");
             return .{ .offset = o.whole().? };
         }
         if (!validZoneName(body)) return r.fail("a time zone name");
@@ -326,14 +339,14 @@ pub fn dateTimeNoCalendar(text: []const u8, options: Options) ParseError!DateTim
 }
 
 fn dateTimeOf(text: []const u8, options: Options, check_calendar: bool) ParseError!DateTimeText {
-    var r: Reader = .{ .text = text, .options = options, .check_calendar = check_calendar };
+    var r: Reader = .{ .text = .init(text), .options = options, .check_calendar = check_calendar };
     var out: DateTimeText = .{ .date = try r.date() };
     if (r.eatAny("Tt ")) {
         out.time = try r.time();
         out.offset = try r.offset();
     }
     try r.annotations(&out);
-    if (r.at != text.len) return r.fail("the end of the text");
+    if (!r.atEnd()) return r.fail("the end of the text");
     return out;
 }
 
@@ -343,14 +356,14 @@ fn dateTimeOf(text: []const u8, options: Options, check_calendar: bool) ParseErr
 /// refused as ambiguous, as Temporal refuses it. A calendar annotation is read past: a time has
 /// none.
 pub fn timeOfDay(text: []const u8, options: Options) ParseError!CivilTime {
-    // Not a whole date-time: read as a time alone below.
-    const whole = dateTimeOf(text, options, false) catch null;
+    // Not a whole date-time: read as a time alone below, which writes the diagnostics if it refuses.
+    const whole = dateTimeOf(text, .{ .unknown_annotations = options.unknown_annotations }, false) catch null;
     if (whole) |dt| {
         const t = dt.time orelse return refuse(options, text.len, "a time");
         if (dt.offset != null and dt.offset.? == .z) return refuse(options, text.len, "no 'Z' on a civil value");
         return t;
     }
-    var r: Reader = .{ .text = text, .options = options, .check_calendar = false };
+    var r: Reader = .{ .text = .init(text), .options = options, .check_calendar = false };
     const designated = r.eatAny("Tt");
     if (!designated and ambiguous(text)) return r.fail("'T' before a time that reads as a date too");
     var out: DateTimeText = .{ .date = .{ .year = 1970, .month = 1, .day = 1 } };
@@ -358,7 +371,7 @@ pub fn timeOfDay(text: []const u8, options: Options) ParseError!CivilTime {
     out.offset = try r.offset();
     if (out.offset != null and out.offset.? == .z) return r.fail("no 'Z' on a civil value");
     try r.annotations(&out);
-    if (r.at != text.len) return r.fail("the end of the text");
+    if (!r.atEnd()) return r.fail("the end of the text");
     return t;
 }
 
@@ -400,7 +413,7 @@ fn daysIn(month: u32) u32 {
 /// then `T` and hours, minutes and seconds, each optional but one required; the last given may have
 /// a fraction of up to nine digits, carried into the units below it.
 pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
-    var r: Reader = .{ .text = text, .options = options };
+    var r: Reader = .{ .text = .init(text), .options = options };
     const negative = (r.sign() orelse 1) < 0;
     if (!r.eatAny("Pp")) return r.fail("'P'");
     var f: DurationText = .{ .negative = negative };
@@ -454,7 +467,7 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
         any = true;
     }
     if (!any) return r.fail("a unit");
-    if (r.at != text.len) return r.fail("the end of the text");
+    if (!r.atEnd()) return r.fail("the end of the text");
     if (fraction_ns) |n| {
         // A fraction of the unit, in nanoseconds of it, then split into the units below.
         const scale: u128 = switch (fraction_unit) {

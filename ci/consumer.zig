@@ -9,6 +9,6 @@ pub fn main(init: std.process.Init) !void {
     defer db.deinit();
     var lisbon = try db.zone(init.io, .init("Europe/Lisbon"));
     defer lisbon.release();
-    const t = try almanac.text.parseTimestamp(.init("2026-03-29T00:30:00Z"), .{});
+    const t = try almanac.text.parseTimestamp("2026-03-29T00:30:00Z", .{});
     _ = try almanac.Zoned.init(t, lisbon.get());
 }

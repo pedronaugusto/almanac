@@ -108,7 +108,7 @@ fn rows(r: Report, gpa: std.mem.Allocator, io: std.Io, selected: []const []const
 
     if (wanted(selected, "parse/rfc3339")) try r.time("parse/rfc3339", n, {}, struct {
         fn f(_: void, _: usize) !void {
-            std.mem.doNotOptimizeAway((try almanac.text.parseTimestamp(.init("2026-10-31T09:00:00.123456789+01:00"), .{})));
+            std.mem.doNotOptimizeAway((try almanac.text.parseTimestamp("2026-10-31T09:00:00.123456789+01:00", .{})));
         }
     }.f);
     if (wanted(selected, "format/rfc3339")) try r.time("format/rfc3339", n, {}, struct {
@@ -125,7 +125,7 @@ fn rows(r: Report, gpa: std.mem.Allocator, io: std.Io, selected: []const []const
         const Context = struct { db: *almanac.Database, io: std.Io };
         try r.time("parse/rfc9557", n, Context{ .db = &parse_db, .io = io }, struct {
             fn f(c: Context, _: usize) !void {
-                var p = try almanac.text.parseZoned(c.db, c.io, .init("2026-10-31T09:00:00+00:00[Europe/Lisbon]"), .{});
+                var p = try almanac.text.parseZoned(c.db, c.io, "2026-10-31T09:00:00+00:00[Europe/Lisbon]", .{});
                 defer p.release();
                 std.mem.doNotOptimizeAway(p.zoned.timestamp);
             }

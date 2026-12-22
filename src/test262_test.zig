@@ -10,7 +10,6 @@ const test262 = @import("test262");
 const text = almanac.text;
 const testing = std.testing;
 const Json = std.json.Value;
-const Untrusted = aegis.input.Untrusted([]const u8);
 const Span = almanac.Span;
 const Unit = almanac.Unit;
 
@@ -56,7 +55,7 @@ const Runner = struct {
             // `±HH`, `±HHMM` or `±HH:MM`: a zone identifier has no seconds.
             const digits = name.len - 1 - @as(usize, if (std.mem.findScalar(u8, name, ':') != null) 1 else 0);
             if (digits != 2 and digits != 4) return error.Invalid;
-            const dt = text.parseTimestamp(Untrusted.init(try arena.print("1970-01-01T00:00{s}", .{name})), .{}) catch return error.Invalid;
+            const dt = text.parseTimestamp(try arena.print("1970-01-01T00:00{s}", .{name}), .{}) catch return error.Invalid;
             // A zone's offset is written to the minute: its span from the epoch, negated, is whole minutes.
             const minutes = (dt.sinceEpoch().negate() catch return error.Invalid).convert(.minute, i32, .exact) catch return error.Invalid;
             const seconds = minutes.convert(.second, i32, .exact) catch return error.Invalid;
@@ -182,14 +181,13 @@ const Runner = struct {
         }.f;
         switch (v) {
             .string => |s| {
-                const u = Untrusted.init(s);
-                if (is(ty, "PlainDate")) return .{ .date = try text.parseDate(u, .{}) };
-                if (is(ty, "PlainDateTime")) return .{ .date_time = try text.parseDateTime(u, .{}) };
-                if (is(ty, "PlainTime")) return .{ .time = try text.parseTime(u, .{}) };
-                if (is(ty, "Duration")) return .{ .span = try text.parseSpan(u, .{}) };
-                if (is(ty, "Instant")) return .{ .instant = try text.parseTimestamp(u, .{}) };
+                if (is(ty, "PlainDate")) return .{ .date = try almanac.Date.fromText(s, .{}) };
+                if (is(ty, "PlainDateTime")) return .{ .date_time = try almanac.DateTime.fromText(s, .{}) };
+                if (is(ty, "PlainTime")) return .{ .time = try almanac.Time.fromText(s, .{}) };
+                if (is(ty, "Duration")) return .{ .span = try Span.fromText(s, .{}) };
+                if (is(ty, "Instant")) return .{ .instant = try text.parseTimestamp(s, .{}) };
                 if (is(ty, "ZonedDateTime")) {
-                    const p = try text.parseZoned(r.db, testing.io, u, .{});
+                    const p = try text.parseZoned(r.db, testing.io, s, .{});
                     try r.zones.append(testing.allocator, p.zone);
                     return .{ .zoned = p.zoned };
                 }
@@ -302,7 +300,7 @@ const Runner = struct {
                     .string => |t| t,
                     else => return r.unsupported("an offset of no string"),
                 };
-                const probe = try text.parseTimestamp(Untrusted.init(try arena.print("1970-01-01T00:00{s}", .{offset_text})), .{});
+                const probe = try text.parseTimestamp(try arena.print("1970-01-01T00:00{s}", .{offset_text}), .{});
                 // The offset's span from the epoch, negated, in whole seconds toward zero.
                 const span = probe.sinceEpoch().negate() catch return error.Invalid;
                 const seconds = (if (span.compare(.fromRaw(0)) == .lt) span.convert(.second, i32, .up) else span.convert(.second, i32, .down)) catch return error.Invalid;
@@ -319,8 +317,7 @@ const Runner = struct {
         if (std.ascii.eqlIgnoreCase(s, "iso8601")) return;
         const others = [_][]const u8{ "buddhist", "chinese", "coptic", "dangi", "ethioaa", "ethiopic", "gregory", "hebrew", "indian", "islamic", "islamic-civil", "islamic-tbla", "islamic-umalqura", "japanese", "persian", "roc" };
         for (others) |name| if (std.ascii.eqlIgnoreCase(s, name)) return r.unsupported("a calendar other than ISO 8601");
-        const u = Untrusted.init(s);
-        const readable = if (text.parseDateTime(u, .{})) |_| true else |_| if (text.parseTimestamp(u, .{})) |_| true else |_| if (text.parseTime(u, .{})) |_| true else |_| monthDayOrYearMonth(s);
+        const readable = if (almanac.DateTime.fromText(s, .{})) |_| true else |_| if (text.parseTimestamp(s, .{})) |_| true else |_| if (almanac.Time.fromText(s, .{})) |_| true else |_| monthDayOrYearMonth(s);
         if (!readable) return error.Invalid;
         if (std.mem.find(u8, s, "u-ca=")) |at| {
             const rest = s[at + 5 ..];

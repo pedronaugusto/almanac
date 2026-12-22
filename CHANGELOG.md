@@ -6,6 +6,23 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Breaking: `text.parseTimestamp` and `text.parseZoned` take `[]const u8`: pass the text itself where `.init(text)`
+  was passed.
+- Breaking: `text.ParseZoned` is `text.ParseZonedOptions`, its `options` field's two fields its own: write
+  `.{ .diagnostics = &d }` for `.{ .options = .{ .diagnostic = &d } }`.
+- Breaking: `text.Options.diagnostic: ?*Diagnostic` is `diagnostics: ?*Diagnostics`.
+
+### Removed
+
+- Breaking: `text.parseDate`, `text.parseTime`, `text.parseDateTime` and `text.parseSpan`: write `Date.fromText`,
+  `Time.fromText`, `DateTime.fromText` and `Span.fromText`, which take the text as `[]const u8`.
+
+### Fixed
+
+- `Time.fromText` writes the diagnostics only where it refuses the text.
+
 ## [0.1.1] - 2026-12-20
 
 ### Changed

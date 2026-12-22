@@ -409,11 +409,12 @@ pub fn format(s: Span, w: *std.Io.Writer) std.Io.Writer.Error!void {
     }
 }
 
-/// A span from an ISO 8601 duration, as `text.parseSpan` reads it.
+/// `fromText` with its defaults: the text-form contract's reading.
 pub fn parse(text: []const u8) reading.ParseError!Span {
     return fromText(text, .{});
 }
 
+/// An ISO 8601 duration (`P1Y2M3DT4H5M6.5S`, `-PT1.5H`): Temporal's `Duration.from`.
 pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!Span {
     const d = try reading.duration(text, options);
     return init(if (d.negative) .negative else .positive, .{

@@ -206,8 +206,8 @@ daylight saving adjustment off, it is the standard offset all year.
 
 `text/iso.zig` reads ISO 8601 and RFC 9557 as Temporal does and returns plain checked fields, so it sits
 with the kernels and each type builds itself from them: `Date`, `Time`, `DateTime` and `Span` publish
-`parse`, `format` and `max_text_len` (the text-form contract strand reads), and `text.zig` adds what needs
-more than one type: `parseTimestamp` (an instant written with its offset), `parseZoned` (the zone
+`parse`, `format` and `max_text_len` (the text-form contract strand reads) and `fromText`, which is
+`parse` with `text.Options`; `text.zig` adds what needs more than one type: `parseTimestamp` (an instant written with its offset), `parseZoned` (the zone
 annotation from a `Database`, a written offset weighed by `OffsetConflict`, matched to the minute where it
 was written to the minute, `Z` as the exact instant, a date alone as the day's start), and
 `writeTimestamp`. The reading: dates extended or basic with six-digit signed years (`-000000` refused),
@@ -219,7 +219,8 @@ other keys passed over or refused by option and refused when critical; a time wi
 it reads as a year and month or a month and day too. U+2212 is not a minus sign, as Temporal no longer
 reads it. Durations: a sign,
 `P`, `Y M W D`, `T`, `H M S`, a fraction only on the last unit, carried into the units below. Every refusal
-is `Invalid` with a `Diagnostic` (where, and what was expected).
+is `Invalid` with `Diagnostics` (where, and what was expected). Every parser takes the bytes as they are: the
+reader holds them as aegis's `Untrusted` and checks each as it reads it.
 
 `text/strict.zig` is RFC 3339's grammar alone: `isDateTime`, `isDate`, `isTime`, `isDuration`
 (Appendix A), case-insensitive literals, the offset required, a leap second only at 23:59:60 UTC, any

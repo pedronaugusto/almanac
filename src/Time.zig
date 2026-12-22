@@ -88,11 +88,13 @@ pub fn format(t: Time, w: *std.Io.Writer) std.Io.Writer.Error!void {
     return write.time(w, t.hour.raw(), t.minute.raw(), t.second.raw(), t.nanosecond.raw());
 }
 
-/// A time of day from text, as `text.parseTime` reads it.
+/// `fromText` with its defaults: the text-form contract's reading.
 pub fn parse(text: []const u8) reading.ParseError!Time {
     return fromText(text, .{});
 }
 
+/// A time of day (`09:00`, `T0900`, `09:00:00.5`, or a date-time whose time is taken): Temporal's
+/// `PlainTime.from`.
 pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!Time {
     return fromCivil(try reading.timeOfDay(text, options));
 }

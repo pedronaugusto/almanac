@@ -1,8 +1,9 @@
-//! Text: RFC 3339 and RFC 9557 read as Temporal reads them, ISO 8601 durations, and writing. Every
-//! parser takes untrusted text and refuses anything else with `ParseError.Invalid`, a `Diagnostic`
+//! Text that needs more than one type: an instant and a zoned value read from RFC 3339 and RFC 9557
+//! as Temporal reads them, and an instant written. A date, a time, a date-time and a span each read
+//! their own text (`Date.fromText` and its siblings), under the `Options` declared here. Every parser
+//! takes any bytes at all and refuses what it does not read with `ParseError.Invalid`, `Diagnostics`
 //! saying where and what was expected. `strict` answers whether a text is exactly RFC 3339.
 const std = @import("std");
-const aegis = @import("aegis");
 const units = @import("units.zig");
 const iso = @import("text/iso.zig");
 const write = @import("text/write.zig");
@@ -11,24 +12,21 @@ const resolve = @import("resolve.zig");
 const Date = @import("Date.zig");
 const Time = @import("Time.zig");
 const DateTime = @import("DateTime.zig");
-const Span = @import("Span.zig");
 const Zoned = @import("Zoned.zig");
 const Database = @import("Database.zig");
-const Untrusted = aegis.input.Untrusted([]const u8);
 const Timestamp = instant.Timestamp;
 const Offset = units.Offset;
 
 pub const strict = @import("text/strict.zig");
 pub const ParseError = iso.ParseError;
-pub const Diagnostic = iso.Diagnostic;
+pub const Diagnostics = iso.Diagnostics;
 pub const Options = iso.Options;
 
 const invalid = iso.refuse;
 
 /// An instant written with its offset (`2026-10-31T09:00:00Z`, `2026-10-31T10:00:00+01:00`, an
 /// RFC 9557 annotation after it allowed and passed over): Temporal's `Instant.from`.
-pub fn parseTimestamp(s: Untrusted, options: Options) ParseError!Timestamp {
-    const text = s.readForParse();
+pub fn parseTimestamp(text: []const u8, options: Options) ParseError!Timestamp {
     const dt = try iso.dateTimeNoCalendar(text, options);
     const time = dt.time orelse return invalid(options, text.len, "a time");
     const written = dt.offset orelse return invalid(options, text.len, "an offset or 'Z'");
@@ -41,35 +39,17 @@ pub fn parseTimestamp(s: Untrusted, options: Options) ParseError!Timestamp {
     return instant.timestamp(at) catch invalid(options, 0, "an instant from -9999 to 9999");
 }
 
-/// A calendar date (`2026-10-31`, `20261031`, or a date-time whose date is taken): Temporal's
-/// `PlainDate.from`. `Z` is refused: a date with no zone names no instant.
-pub fn parseDate(s: Untrusted, options: Options) ParseError!Date {
-    return Date.fromText(s.readForParse(), options);
-}
-
-/// A civil date and time (the time optional: midnight): Temporal's `PlainDateTime.from`.
-pub fn parseDateTime(s: Untrusted, options: Options) ParseError!DateTime {
-    return DateTime.fromText(s.readForParse(), options);
-}
-
-/// A time of day (`09:00`, `T0900`, `09:00:00.5`, or a date-time whose time is taken):
-/// Temporal's `PlainTime.from`.
-pub fn parseTime(s: Untrusted, options: Options) ParseError!Time {
-    return Time.fromText(s.readForParse(), options);
-}
-
-/// An ISO 8601 duration (`P1Y2M3DT4H5M6.5S`, `-PT1.5H`): Temporal's `Duration.from`.
-pub fn parseSpan(s: Untrusted, options: Options) ParseError!Span {
-    return Span.fromText(s.readForParse(), options);
-}
-
-pub const ParseZoned = struct {
-    /// How a wall clock the zone skips or repeats is resolved where no offset is written.
+pub const ParseZonedOptions = struct {
+    /// How a wall clock the zone skips or repeats is resolved where no offset is written
+    /// (Temporal's default).
     disambiguation: units.Disambiguation = .compatible,
     /// How a written offset is weighed against the zone's (Temporal's default: refused where it
     /// disagrees).
     offset: units.OffsetConflict = .reject,
-    options: Options = .{},
+    /// `Options.unknown_annotations`.
+    unknown_annotations: @FieldType(Options, "unknown_annotations") = .ignore,
+    /// Written where the text is refused as `Invalid`, during the call only.
+    diagnostics: ?*Diagnostics = null,
 };
 
 /// A zoned value and the handle to the zone it borrows; release the handle when done with both.
@@ -88,10 +68,10 @@ pub const ParseZonedError = ParseError || Database.ZoneError || resolve.ResolveE
 /// `ZonedDateTime.from`. The zone annotation is required: a name from `db`, or an offset. A
 /// written offset is weighed by `options.offset` (matched to the minute where it was written to
 /// the minute); `Z` takes the instant as written; with no time, the day's start.
-pub fn parseZoned(db: *Database, io: std.Io, s: Untrusted, options: ParseZoned) ParseZonedError!ParsedZoned {
-    const text = s.readForParse();
-    const dt = try iso.dateTime(text, options.options);
-    const annotation = dt.zone orelse return invalid(options.options, text.len, "a time zone annotation");
+pub fn parseZoned(db: *Database, io: std.Io, text: []const u8, options: ParseZonedOptions) ParseZonedError!ParsedZoned {
+    const reading: Options = .{ .unknown_annotations = options.unknown_annotations, .diagnostics = options.diagnostics };
+    const dt = try iso.dateTime(text, reading);
+    const annotation = dt.zone orelse return invalid(reading, text.len, "a time zone annotation");
     var zone = switch (annotation) {
         .name => |n| try db.zone(io, .init(n)),
         .offset => |o| try db.fixedZone(o),

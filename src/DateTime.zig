@@ -80,11 +80,13 @@ pub fn format(dt: DateTime, w: *std.Io.Writer) std.Io.Writer.Error!void {
     try dt.time.format(w);
 }
 
-/// A civil date and time from text, as `text.parseDateTime` reads it (the time optional).
+/// `fromText` with its defaults: the text-form contract's reading.
 pub fn parse(text: []const u8) reading.ParseError!DateTime {
     return fromText(text, .{});
 }
 
+/// A civil date and time (the time optional: midnight): Temporal's `PlainDateTime.from`. `Z` is
+/// refused: a civil value with no zone names no instant.
 pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!DateTime {
     const dt = try reading.dateTime(text, options);
     if (dt.offset != null and dt.offset.? == .z) return reading.refuse(options, text.len, "no 'Z' on a civil value");

@@ -21,7 +21,7 @@ var lisbon = try db.zone(io, .init("Europe/Lisbon"));
 defer lisbon.release();
 
 // An instant read from RFC 3339 text, seen in Lisbon.
-const t = try almanac.text.parseTimestamp(.init("2026-03-29T00:30:00Z"), .{});
+const t = try almanac.text.parseTimestamp("2026-03-29T00:30:00Z", .{});
 const before = try almanac.Zoned.init(t, lisbon.get());
 
 // A day later by the calendar is 23 hours later: the clocks went forward.

@@ -151,12 +151,13 @@ pub fn format(d: Date, w: *std.Io.Writer) std.Io.Writer.Error!void {
     return write.date(w, d.year.raw(), d.month.raw(), d.day.raw());
 }
 
-/// A date from text, as `text.parseDate` reads it (ISO 8601's extended or basic form, or a date-time
-/// whose date is taken; `Z` refused): the text-form contract's reading.
+/// `fromText` with its defaults: the text-form contract's reading.
 pub fn parse(text: []const u8) reading.ParseError!Date {
     return fromText(text, .{});
 }
 
+/// A calendar date (`2026-10-31`, `20261031`, or a date-time whose date is taken): Temporal's
+/// `PlainDate.from`. `Z` is refused: a date with no zone names no instant.
 pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!Date {
     const dt = try reading.dateTime(text, options);
     if (dt.offset != null and dt.offset.? == .z) return reading.refuse(options, text.len, "no 'Z' on a civil value");

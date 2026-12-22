@@ -14,11 +14,6 @@ const Date = almanac.Date;
 const DateTime = almanac.DateTime;
 const Timestamp = almanac.Timestamp;
 const testing = std.testing;
-const Untrusted = aegis.input.Untrusted([]const u8);
-
-fn u(s: []const u8) Untrusted {
-    return .init(s);
-}
 
 fn utc(y: i16, mo: u8, d: u8, h: u8, mi: u8, s: u8, ns: u32) Timestamp {
     const dt: DateTime = .{ .date = Date.init(y, mo, d) catch unreachable, .time = almanac.Time.init(h, mi, s, ns) catch unreachable };
@@ -47,11 +42,11 @@ test "instants: RFC 3339 and Temporal's wider reading" {
         "2026-10-31T09:00:00Z[u-ca=iso8601]", "2026-10-31T09:00:00Z[foo=bar-baz]", "+002026-10-31T09:00:00Z",
     }) |s| {
         errdefer std.debug.print("{s}\n", .{s});
-        try testing.expectEqual(want, try text.parseTimestamp(u(s), .{}));
+        try testing.expectEqual(want, try text.parseTimestamp(s, .{}));
     }
-    try testing.expectEqual(utc(2026, 10, 31, 9, 0, 0, 123_000_000), try text.parseTimestamp(u("2026-10-31T09:00:00,123Z"), .{}));
-    try testing.expectEqual(utc(2016, 12, 31, 23, 59, 59, 0), try text.parseTimestamp(u("2016-12-31T23:59:60Z"), .{}));
-    var diagnostic: text.Diagnostic = .{};
+    try testing.expectEqual(utc(2026, 10, 31, 9, 0, 0, 123_000_000), try text.parseTimestamp("2026-10-31T09:00:00,123Z", .{}));
+    try testing.expectEqual(utc(2016, 12, 31, 23, 59, 59, 0), try text.parseTimestamp("2016-12-31T23:59:60Z", .{}));
+    var diagnostics: text.Diagnostics = .{};
     for ([_][]const u8{
         "2026-10-31T09:00:00",       "2026-10-31",                                            "2026-10-31T24:00:00Z",
         "2026-02-29T00:00:00Z",      "2026-10-31T09:00:00.1234567890Z",                       "2026-10-31T09:00:00Z[!foo=bar]",
@@ -60,36 +55,40 @@ test "instants: RFC 3339 and Temporal's wider reading" {
         "",                          "2026-10-31T09:00:00+24:00:00",
     }) |s| {
         errdefer std.debug.print("accepted {s}\n", .{s});
-        try testing.expectError(error.Invalid, text.parseTimestamp(u(s), .{ .diagnostic = &diagnostic }));
+        try testing.expectError(error.Invalid, text.parseTimestamp(s, .{ .diagnostics = &diagnostics }));
     }
     // An offset to the nanosecond, as Temporal reads it.
-    try testing.expectEqual(utc(2026, 10, 31, 7, 59, 59, 500_000_000), try text.parseTimestamp(u("2026-10-31T09:00:00+01:00:00.5"), .{}));
+    try testing.expectEqual(utc(2026, 10, 31, 7, 59, 59, 500_000_000), try text.parseTimestamp("2026-10-31T09:00:00+01:00:00.5", .{}));
     // An instant has no calendar and reads past any; a date refuses all but ISO 8601's.
-    _ = try text.parseTimestamp(u("2026-10-31T09:00:00Z[u-ca=gregory]"), .{});
-    try testing.expectError(error.Invalid, text.parseDate(u("2026-10-31[u-ca=gregory]"), .{}));
-    _ = try text.parseDate(u("2026-10-31[u-ca=iso8601][u-ca=gregory]"), .{});
-    try testing.expectError(error.Invalid, text.parseDate(u("2026-10-31[u-ca=iso8601][!u-ca=gregory]"), .{}));
-    try testing.expectError(error.Invalid, text.parseTimestamp(u("2026-10-31T09:00:00Z[foo=bar]"), .{ .unknown_annotations = .refuse }));
-    _ = try text.parseTimestamp(u("2026-10-31T09:00:00Z[foo=bar]"), .{ .unknown_annotations = .ignore });
-    // The diagnostic says where.
-    try testing.expectError(error.Invalid, text.parseTimestamp(u("2026-13-01T00:00:00Z"), .{ .diagnostic = &diagnostic }));
-    try testing.expectEqual(10, diagnostic.offset);
+    _ = try text.parseTimestamp("2026-10-31T09:00:00Z[u-ca=gregory]", .{});
+    try testing.expectError(error.Invalid, Date.fromText("2026-10-31[u-ca=gregory]", .{}));
+    _ = try Date.fromText("2026-10-31[u-ca=iso8601][u-ca=gregory]", .{});
+    try testing.expectError(error.Invalid, Date.fromText("2026-10-31[u-ca=iso8601][!u-ca=gregory]", .{}));
+    try testing.expectError(error.Invalid, text.parseTimestamp("2026-10-31T09:00:00Z[foo=bar]", .{ .unknown_annotations = .refuse }));
+    _ = try text.parseTimestamp("2026-10-31T09:00:00Z[foo=bar]", .{ .unknown_annotations = .ignore });
+    // The diagnostics say where.
+    try testing.expectError(error.Invalid, text.parseTimestamp("2026-13-01T00:00:00Z", .{ .diagnostics = &diagnostics }));
+    try testing.expectEqual(10, diagnostics.offset);
 }
 
 test "dates, times, date-times: the civil forms" {
-    try testing.expect((try text.parseDate(u("2026-10-31"), .{})).eql(try Date.init(2026, 10, 31)));
-    try testing.expect((try text.parseDate(u("20261031"), .{})).eql(try Date.init(2026, 10, 31)));
-    try testing.expect((try text.parseDate(u("2026-10-31T09:00+01:00[Europe/Lisbon]"), .{})).eql(try Date.init(2026, 10, 31)));
-    try testing.expect((try text.parseDate(u("-009999-01-01"), .{})).eql(try Date.init(-9999, 1, 1)));
-    try testing.expectError(error.Invalid, text.parseDate(u("2026-10-31T09:00Z"), .{}));
-    const dt = try text.parseDateTime(u("2026-10-31T09:30:15.5"), .{});
+    try testing.expect((try Date.fromText("2026-10-31", .{})).eql(try Date.init(2026, 10, 31)));
+    try testing.expect((try Date.fromText("20261031", .{})).eql(try Date.init(2026, 10, 31)));
+    try testing.expect((try Date.fromText("2026-10-31T09:00+01:00[Europe/Lisbon]", .{})).eql(try Date.init(2026, 10, 31)));
+    try testing.expect((try Date.fromText("-009999-01-01", .{})).eql(try Date.init(-9999, 1, 1)));
+    try testing.expectError(error.Invalid, Date.fromText("2026-10-31T09:00Z", .{}));
+    const dt = try DateTime.fromText("2026-10-31T09:30:15.5", .{});
     try testing.expect(dt.eql(.{ .date = try Date.init(2026, 10, 31), .time = try almanac.Time.init(9, 30, 15, 500_000_000) }));
-    try testing.expect((try text.parseDateTime(u("2026-10-31"), .{})).eql(.{ .date = try Date.init(2026, 10, 31) }));
-    try testing.expectEqual(try almanac.Time.init(9, 30, 0, 0), try text.parseTime(u("09:30"), .{}));
-    try testing.expectEqual(try almanac.Time.init(9, 30, 15, 0), try text.parseTime(u("T093015"), .{}));
-    try testing.expectEqual(try almanac.Time.init(9, 30, 0, 0), try text.parseTime(u("2026-10-31T09:30"), .{}));
-    try testing.expectError(error.Invalid, text.parseTime(u("0930"), .{}));
-    try testing.expectError(error.Invalid, text.parseTime(u("09:30Z"), .{}));
+    try testing.expect((try DateTime.fromText("2026-10-31", .{})).eql(.{ .date = try Date.init(2026, 10, 31) }));
+    try testing.expectEqual(try almanac.Time.init(9, 30, 0, 0), try almanac.Time.fromText("09:30", .{}));
+    try testing.expectEqual(try almanac.Time.init(9, 30, 15, 0), try almanac.Time.fromText("T093015", .{}));
+    try testing.expectEqual(try almanac.Time.init(9, 30, 0, 0), try almanac.Time.fromText("2026-10-31T09:30", .{}));
+    try testing.expectError(error.Invalid, almanac.Time.fromText("0930", .{}));
+    try testing.expectError(error.Invalid, almanac.Time.fromText("09:30Z", .{}));
+    // A time alone is no whole date-time, and reading it writes no diagnostics.
+    var diagnostics: text.Diagnostics = .{};
+    _ = try almanac.Time.fromText("09:30", .{ .diagnostics = &diagnostics });
+    try testing.expectEqualStrings("", diagnostics.expected);
 }
 
 test "durations: Temporal's reading" {
@@ -105,11 +104,11 @@ test "durations: Temporal's reading" {
     };
     for (cases) |c| {
         errdefer std.debug.print("{s}\n", .{c[0]});
-        try testing.expect((try text.parseSpan(u(c[0]), .{})).eql(try Span.fromSigned(c[1])));
+        try testing.expect((try Span.fromText(c[0], .{})).eql(try Span.fromSigned(c[1])));
     }
     for ([_][]const u8{ "P", "PT", "P1H", "PT1D", "P1.5D", "PT1.5H1M", "P1D2Y", "1D", "P-1D", "P4294967296Y", "PT9007199254740992S", "P1DT", "\u{2212}P2W" }) |s| {
         errdefer std.debug.print("accepted {s}\n", .{s});
-        try testing.expectError(error.Invalid, text.parseSpan(u(s), .{}));
+        try testing.expectError(error.Invalid, Span.fromText(s, .{}));
     }
 }
 
@@ -117,32 +116,48 @@ test "zoned text: the zone, the offset weighed, the day's start" {
     const io = testing.io;
     var db = almanac.Database.init(testing.allocator, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
-    var a = try text.parseZoned(&db, io, u("2024-11-03T01:30:00-05:00[America/New_York]"), .{});
+    var a = try text.parseZoned(&db, io, "2024-11-03T01:30:00-05:00[America/New_York]", .{});
     defer a.release();
     try testing.expectEqual(utc(2024, 11, 3, 6, 30, 0, 0), a.zoned.timestamp);
     // Without an offset, the fold resolves `compatible`: the first.
-    var b = try text.parseZoned(&db, io, u("2024-11-03T01:30:00[America/New_York]"), .{});
+    var b = try text.parseZoned(&db, io, "2024-11-03T01:30:00[America/New_York]", .{});
     defer b.release();
     try testing.expectEqual(utc(2024, 11, 3, 5, 30, 0, 0), b.zoned.timestamp);
-    try testing.expectError(error.OffsetConflict, text.parseZoned(&db, io, u("2024-07-01T12:00:00+01:00[America/New_York]"), .{}));
-    var c = try text.parseZoned(&db, io, u("2024-07-01T12:00:00+01:00[America/New_York]"), .{ .offset = .use });
+    try testing.expectError(error.OffsetConflict, text.parseZoned(&db, io, "2024-07-01T12:00:00+01:00[America/New_York]", .{}));
+    var c = try text.parseZoned(&db, io, "2024-07-01T12:00:00+01:00[America/New_York]", .{ .offset = .use });
     defer c.release();
     try testing.expectEqual(utc(2024, 7, 1, 11, 0, 0, 0), c.zoned.timestamp);
-    var d = try text.parseZoned(&db, io, u("2024-07-01T12:00:00Z[America/New_York]"), .{});
+    var d = try text.parseZoned(&db, io, "2024-07-01T12:00:00Z[America/New_York]", .{});
     defer d.release();
     try testing.expectEqual(utc(2024, 7, 1, 12, 0, 0, 0), d.zoned.timestamp);
-    var e = try text.parseZoned(&db, io, u("2024-07-01[+05:30]"), .{});
+    var e = try text.parseZoned(&db, io, "2024-07-01[+05:30]", .{});
     defer e.release();
     try testing.expectEqual(utc(2024, 6, 30, 18, 30, 0, 0), e.zoned.timestamp);
     // Lisbon's local mean time written to the minute matches its -0:36:45.
-    var f = try text.parseZoned(&db, io, u("1900-01-01T00:00:00-00:37[Europe/Lisbon]"), .{});
+    var f = try text.parseZoned(&db, io, "1900-01-01T00:00:00-00:37[Europe/Lisbon]", .{});
     defer f.release();
     try testing.expectEqual(utc(1900, 1, 1, 0, 36, 45, 0), f.zoned.timestamp);
-    try testing.expectError(error.Invalid, text.parseZoned(&db, io, u("2024-07-01T12:00:00Z"), .{}));
-    try testing.expectError(error.ZoneNotFound, text.parseZoned(&db, io, u("2024-07-01T12:00:00Z[Mars/Olympus]"), .{}));
+    try testing.expectError(error.Invalid, text.parseZoned(&db, io, "2024-07-01T12:00:00Z", .{}));
+    try testing.expectError(error.ZoneNotFound, text.parseZoned(&db, io, "2024-07-01T12:00:00Z[Mars/Olympus]", .{}));
     try expectWritten("2024-11-03T01:30:00-05:00[America/New_York]", a.zoned);
     try expectWritten("2024-07-01T00:00:00+05:30[+05:30]", e.zoned);
     try expectWritten("1900-01-01T00:00:00-00:37[Europe/Lisbon]", f.zoned);
+}
+
+test "zoned text: the diagnostics and the unknown annotations are its own options" {
+    const io = testing.io;
+    var db = almanac.Database.init(testing.allocator, .{ .embedded = &almanac.tzdb });
+    defer db.deinit();
+    var diagnostics: text.Diagnostics = .{};
+    try testing.expectError(error.Invalid, text.parseZoned(&db, io, "2024-07-01T12:00:00Z", .{ .diagnostics = &diagnostics }));
+    try testing.expectEqual(20, diagnostics.offset);
+    try testing.expectEqualStrings("a time zone annotation", diagnostics.expected);
+    const annotated = "2024-07-01T12:00:00Z[America/New_York][foo=bar]";
+    var read = try text.parseZoned(&db, io, annotated, .{});
+    defer read.release();
+    try testing.expectEqual(utc(2024, 7, 1, 12, 0, 0, 0), read.zoned.timestamp);
+    try testing.expectError(error.Invalid, text.parseZoned(&db, io, annotated, .{ .unknown_annotations = .refuse, .diagnostics = &diagnostics }));
+    try testing.expectEqualStrings("an annotation almanac knows", diagnostics.expected);
 }
 
 test "writing, and reading back what is written" {
@@ -235,7 +250,7 @@ fn anyStrictText(_: void, case: *shakedown.Case) !void {
     const local: almanac.DateTime = .{ .date = date, .time = try almanac.Time.init(hour, minute, @min(second, 59), ns) };
     const offset_span: aegis.units.Duration(.nanosecond, i128) = .fromRaw(@as(i128, offset_minutes) * 60 * std.time.ns_per_s);
     const want = try (try almanac.instant.fromDateTime(local, .utc)).convert(.nanosecond, i128, .exact).sub(offset_span);
-    const got = text.parseTimestamp(u(s), .{}) catch |err| {
+    const got = text.parseTimestamp(s, .{}) catch |err| {
         // Only an instant RFC 3339 can write that almanac's range cannot hold: year 0000 at a
         // positive offset, or 9999 at a negative one, is inside; nothing else is refused.
         if (want.compare(almanac.instant.min.convert(.nanosecond, i128, .exact)) == .lt or want.compare(almanac.instant.max.convert(.nanosecond, i128, .exact)) == .gt) return;
@@ -301,7 +316,7 @@ fn anyStrictDuration(_: void, case: *shakedown.Case) !void {
     }
     const s = w.buffered();
     try testing.expect(strict.isDuration(s));
-    try testing.expect((try text.parseSpan(u(s), .{})).eql(try Span.init(.positive, f)));
+    try testing.expect((try Span.fromText(s, .{})).eql(try Span.init(.positive, f)));
 }
 
 test "property: every duration the strict check accepts is read leniently to the same span" {
@@ -315,7 +330,7 @@ fn anyRoundTrip(_: void, case: *shakedown.Case) !void {
     const dt: DateTime = .{ .date = date, .time = time };
     const s = try written(dt);
     defer testing.allocator.free(s);
-    try testing.expect((try text.parseDateTime(u(s), .{})).eql(dt));
+    try testing.expect((try DateTime.fromText(s, .{})).eql(dt));
     const sign: Span.Sign = if (g.boolean(case.source)) .negative else .positive;
     const span = try Span.init(sign, .{
         .years = g.intRange(case.source, u32, 0, 5000),
@@ -327,7 +342,7 @@ fn anyRoundTrip(_: void, case: *shakedown.Case) !void {
     const t = try written(span);
     defer testing.allocator.free(t);
     // Read back, the same length in each unit once balanced below the second.
-    const back = try text.parseSpan(u(t), .{});
+    const back = try Span.fromText(t, .{});
     try testing.expectEqual(span.get(.year), back.get(.year));
     try testing.expectEqual(span.get(.day), back.get(.day));
     try testing.expectEqual(span.get(.hour), back.get(.hour));
@@ -347,11 +362,11 @@ const examples = [_][]const u8{
 fn anyText(_: void, case: *shakedown.Case) !void {
     var buffer: [128]u8 = undefined;
     const s = shakedown.gen.mutated(case.source, &buffer, &examples);
-    _ = text.parseTimestamp(u(s), .{}) catch {};
-    _ = text.parseDate(u(s), .{}) catch {};
-    _ = text.parseDateTime(u(s), .{}) catch {};
-    _ = text.parseTime(u(s), .{}) catch {};
-    _ = text.parseSpan(u(s), .{}) catch {};
+    _ = text.parseTimestamp(s, .{}) catch {};
+    _ = Date.fromText(s, .{}) catch {};
+    _ = DateTime.fromText(s, .{}) catch {};
+    _ = almanac.Time.fromText(s, .{}) catch {};
+    _ = Span.fromText(s, .{}) catch {};
     // The strict grammar within the lenient one, past the lenient reading's two limits: nine
     // fractional digits, and Temporal's bounds on a span.
     if (strict.isDateTime(s)) {
@@ -361,11 +376,11 @@ fn anyText(_: void, case: *shakedown.Case) !void {
             while (e < s.len and std.ascii.isDigit(s[e])) e += 1;
             break :blk e - d - 1 <= 9;
         } else true;
-        if (short_fraction) _ = try text.parseTimestamp(u(s), .{});
+        if (short_fraction) _ = try text.parseTimestamp(s, .{});
     }
-    if (strict.isDate(s)) _ = try text.parseDate(u(s), .{});
+    if (strict.isDate(s)) _ = try Date.fromText(s, .{});
     _ = strict.isTime(s);
-    if (strict.isDuration(s) and s.len < 12) _ = try text.parseSpan(u(s), .{});
+    if (strict.isDuration(s) and s.len < 12) _ = try Span.fromText(s, .{});
 }
 
 test "fuzz: every parser and check on mutated text, the strict grammar within the lenient" {
