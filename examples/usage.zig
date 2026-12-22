@@ -5,16 +5,21 @@ const almanac = @import("almanac");
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     // README-BEGIN
-    // Zones come from a database: here the embedded IANA data (the system's files go through
-    // `.zoneinfo`, a directory the caller opens).
-    var db = almanac.Database.init(init.gpa, .{ .embedded = &almanac.tzdb });
-    defer db.deinit();
-    var lisbon = try db.zone(io, "Europe/Lisbon");
+    // Zones come from a database: the machine's zone files, and the embedded IANA data where it has
+    // no such zone (Windows has none).
+    var system = try almanac.System.open(init.gpa, io, .{ .embedded = &almanac.tzdb });
+    defer system.close(io);
+    var lisbon = try system.database.zone(io, "Europe/Lisbon");
     defer lisbon.release();
 
     // An instant read from RFC 3339 text, seen in Lisbon.
     const t = try almanac.text.parseTimestamp("2026-03-29T00:30:00Z", .{});
     const before = try almanac.Zoned.init(t, lisbon.get());
+
+    // The same instant in the local zone: `$TZ`, or the machine's where it is unset.
+    var local = try system.database.local(io, init.environ_map.get("TZ"));
+    defer local.release();
+    std.debug.assert((try almanac.toZoned(t, local.get())).timestamp.eql(before.timestamp));
 
     // A day later by the calendar is 23 hours later: the clocks went forward.
     const after = try before.add(try almanac.Span.fromSigned(.{ .days = 1 }), .constrain);
