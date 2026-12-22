@@ -13,6 +13,7 @@ pub const layers: []const gantry.rules.Layer = &.{
     .{ .name = "resolve", .patterns = &.{"src/resolve.zig"} },
     .{ .name = "zoned", .patterns = &.{"src/Zoned.zig"} },
     .{ .name = "database", .patterns = &.{"src/Database.zig"} },
+    .{ .name = "system", .patterns = &.{"src/System.zig"} },
     .{ .name = "text", .patterns = &.{"src/text.zig"} },
     .{ .name = "root", .patterns = &.{"src/almanac.zig"} },
 };
@@ -52,6 +53,7 @@ pub const required = [_][]const u8{
     "src/resolve.zig",
     "src/Zoned.zig",
     "src/Database.zig",
+    "src/System.zig",
     "src/text.zig",
     "src/text/iso.zig",
     "src/text/write.zig",

@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `System`: a `Database` over this machine's zone files, with the directories it reads. `System.open(gpa, io, options)`
+  finds and opens them, `system.database` answers, and `system.close(io)` closes them; a `Zone` handle outlives it. No
+  directory found is no error: the database then has `embedded` alone. A `zoneinfo_path` that is missing is `NotFound`,
+  and a directory that is there and cannot be opened is `ReadFailed`.
+
 ### Changed
 
 - Breaking: `text.parseTimestamp` and `text.parseZoned` take `[]const u8`: pass the text itself where `.init(text)`

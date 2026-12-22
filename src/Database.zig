@@ -32,8 +32,9 @@ pub const Source = enum {
 };
 
 pub const Options = struct {
-    /// The system's zoneinfo, opened by the caller (`/usr/share/zoneinfo` on most systems); null
-    /// where there is none (Windows) or only the embedded data is wanted.
+    /// The system's zoneinfo, opened by the caller (`/usr/share/zoneinfo` on most systems; `System`
+    /// finds and opens the machine's); null where there is none (Windows) or only the embedded data
+    /// is wanted.
     zoneinfo: ?aegis.own.Unowned(Io.Dir) = null,
     /// almanac's copy of the IANA data, `&almanac.tzdb`, read where the system has no such zone
     /// (or there is no `zoneinfo`); null reads the system's files alone. A program that names

@@ -10,6 +10,7 @@ test {
     _ = @import("zone_test.zig");
     _ = @import("zoned_test.zig");
     _ = @import("database_test.zig");
+    _ = @import("system_test.zig");
     _ = @import("tzdb_test.zig");
     _ = @import("text_test.zig");
     _ = @import("test262_test.zig");

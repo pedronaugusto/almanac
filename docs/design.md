@@ -23,7 +23,7 @@ Out, by decision:
 - HTTP dates, ASN.1 times and git's date grammar: each is its protocol's grammar and stays with it.
 - Monotonic time and timers: `std.Io`'s clocks and aegis's instants.
 
-Everything but `Database` is pure: no allocation, no `Io`, bounded work. There is no global database
+Everything but `Database` and `System` is pure: no allocation, no `Io`, bounded work. There is no global database
 and no lazy global: a program that wants one zone for its life loads it once and keeps the handle.
 Nothing recurses; the zic compiler in `tools/` is not shipped.
 
@@ -34,7 +34,7 @@ Nothing recurses; the zic compiler in `tools/` is not shipped.
 (`calendar.zig`, the calendar's conversions; `round.zig`, rounding), the arithmetic (`arithmetic.zig`,
 Temporal's abstract operations over plain records), the span (`Span.zig`), the civil values (`Date.zig`,
 `Time.zig`, `DateTime.zig`), instants (`instant.zig`), the zone's sources (`zone/posix.zig`, `zone/tzif.zig`, which sit beneath the
-arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), the zone database (`Database.zig`), text (`text.zig`; beneath it, with the kernels, `text/iso.zig`,
+arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), the zone database (`Database.zig`), the machine's database (`System.zig`), text (`text.zig`; beneath it, with the kernels, `text/iso.zig`,
 the reader, `text/write.zig`, the writers, and `text/strict.zig`), and the root.
 Arithmetic in a zone reaches the zone through `arithmetic.Zone`, two functions (the wall clock at an
 instant, and a wall clock's instant under `compatible`), since the zone sits above the arithmetic. The span sits beneath the types it is added to, so what gives its
@@ -172,6 +172,14 @@ data, which is consulted only where the system has no such zone.
 or UTC where there is no `localtime`. `refresh` compares each cached system file's inode, size and
 modification time with what was loaded and loads the changed ones again as new zones.
 
+`Database` borrows its directories: it opens none. `System` is a `Database` over the machine's own, with what it
+opened: `open` takes the path given or the first there is of `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo` and
+`/etc/zoneinfo`, opens `/etc` for the `localtime` link, and `close` closes both. A machine with no zone files is no
+error, and its database has the embedded data alone; a given path that names no directory is `NotFound`; a directory
+that is there and cannot be opened is `ReadFailed`, by the rule a damaged file follows: never a silent second answer.
+The directories are lent to the database as handles, so a `System` may be moved until its first use. On Windows it
+opens a directory only where one is given.
+
 ## The embedded database
 
 almanac carries its own compiler of the zic language (`tools/zic.zig`, a development tool, not
@@ -257,7 +265,9 @@ offset the zone uses. The database is checked on a temporary zoneinfo tree: name
 inside and escaping it, a link loop, damaged and oversized files, the cache's handles, `$TZ`'s forms
 and the `localtime` link, a refresh that replaces and removes zones while the old ones are held, under
 shakedown's quarantine allocator (where a use after free faults), and failures, a short read and a
-cancel of the reads under shakedown's FaultIo, after which the cache loads the zone as before. The
+cancel of the reads under shakedown's FaultIo, after which the cache loads the zone as before. `System` is
+checked under FaultIo too: its opens and closes counted, on a failed `open` as well, a machine with no zone
+files, and a directory refused; and a zone read after its system closed, under the quarantine allocator. The
 embedded database is checked byte for byte against its regeneration, every name in it loads, and its
 zones agree with zic's compiled output on the offset at every transition of either (and the second
 before it) to 2400 and at every hour from 1800 to 2100: the four zones of testdata/zoneinfo in the unit
