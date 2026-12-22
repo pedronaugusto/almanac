@@ -13,6 +13,9 @@ follow [Semantic Versioning](https://semver.org/).
 - Breaking: `text.ParseZoned` is `text.ParseZonedOptions`, its `options` field's two fields its own: write
   `.{ .diagnostics = &d }` for `.{ .options = .{ .diagnostic = &d } }`.
 - Breaking: `text.Options.diagnostic: ?*Diagnostic` is `diagnostics: ?*Diagnostics`.
+- Breaking: `TimeZone.posix` and `TimeZone.fromTzif` take `[]const u8`: pass the bytes themselves.
+- Breaking: `Database.zone` and `Database.local` take `[]const u8`: `db.zone(io, "Europe/Lisbon")`,
+  `db.local(io, environ_map.get("TZ"))`.
 
 ### Removed
 

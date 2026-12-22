@@ -60,47 +60,47 @@ test "names: read beneath the directory, links followed while they stay beneath 
     const io = testing.io;
     var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
     defer db.deinit();
-    var ny = try db.zone(io, .init("America/New_York"));
+    var ny = try db.zone(io, "America/New_York");
     defer ny.release();
     try testing.expectEqual(.system, ny.source());
     try testing.expectEqualStrings("America/New_York", ny.get().name().?);
     try testing.expectEqual(-14400, try offsetAt(&ny, 2024, 7, 1));
     // A second lookup is the cache's zone.
-    var again = try db.zone(io, .init("America/New_York"));
+    var again = try db.zone(io, "America/New_York");
     defer again.release();
     try testing.expect(ny.same(&again));
-    var eastern = try db.zone(io, .init("US/Eastern"));
+    var eastern = try db.zone(io, "US/Eastern");
     defer eastern.release();
     try testing.expectEqual(-18000, try offsetAt(&eastern, 2024, 1, 1));
     for ([_][]const u8{ "../outside", "/etc/passwd", "America//New_York", "", "America/./New_York", "US/Escape", "US/Absolute", "Loop", "Nowhere/Zone", "America", "a b" }) |name| {
         errdefer std.debug.print("{s}\n", .{name});
-        try testing.expectError(error.ZoneNotFound, db.zone(io, .init(name)));
+        try testing.expectError(error.ZoneNotFound, db.zone(io, name));
     }
-    try testing.expectError(error.Corrupt, db.zone(io, .init("Bad/Zone")));
-    try testing.expectError(error.TooLarge, db.zone(io, .init("Big")));
+    try testing.expectError(error.Corrupt, db.zone(io, "Bad/Zone"));
+    try testing.expectError(error.TooLarge, db.zone(io, "Big"));
     // UTC that no source has is the built-in one.
     var system_only = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
     defer system_only.deinit();
-    var utc = try system_only.zone(io, .init("UTC"));
+    var utc = try system_only.zone(io, "UTC");
     defer utc.release();
     try testing.expectEqual(.builtin, utc.source());
-    try testing.expectError(error.ZoneNotFound, system_only.zone(io, .init("Asia/Tokyo")));
+    try testing.expectError(error.ZoneNotFound, system_only.zone(io, "Asia/Tokyo"));
     // Only the embedded data: the tree's damaged file is not read, the embedded zone is.
     var embedded = Database.init(testing.allocator, .{ .embedded = tzdb });
     defer embedded.deinit();
-    var bundled = try embedded.zone(io, .init("America/New_York"));
+    var bundled = try embedded.zone(io, "America/New_York");
     defer bundled.release();
     try testing.expectEqual(.embedded, bundled.source());
     try testing.expectEqual(-14400, try offsetAt(&bundled, 2024, 7, 1));
-    try testing.expectError(error.ZoneNotFound, embedded.zone(io, .init("Bad/Zone")));
+    try testing.expectError(error.ZoneNotFound, embedded.zone(io, "Bad/Zone"));
     // The system first, the embedded data only where the system has no such zone.
     var both = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .embedded = tzdb });
     defer both.deinit();
-    var tokyo = try both.zone(io, .init("Asia/Tokyo"));
+    var tokyo = try both.zone(io, "Asia/Tokyo");
     defer tokyo.release();
     try testing.expectEqual(.embedded, tokyo.source());
     try testing.expectEqual(32400, try offsetAt(&tokyo, 2024, 7, 1));
-    try testing.expectError(error.Corrupt, both.zone(io, .init("Bad/Zone")));
+    try testing.expectError(error.Corrupt, both.zone(io, "Bad/Zone"));
     try testing.expectEqualStrings("2026f", tzdb.version());
 }
 
@@ -110,20 +110,20 @@ test "the local zone: $TZ as POSIX reads it, else the localtime link" {
     const io = testing.io;
     var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .localtime = .of(tree.etc) });
     defer db.deinit();
-    var named = try db.local(io, .init("Europe/Lisbon"));
+    var named = try db.local(io, "Europe/Lisbon");
     defer named.release();
     try testing.expectEqualStrings("Europe/Lisbon", named.get().name().?);
-    var colon = try db.local(io, .init(":America/New_York"));
+    var colon = try db.local(io, ":America/New_York");
     defer colon.release();
     try testing.expectEqualStrings("America/New_York", colon.get().name().?);
-    var rule = try db.local(io, .init("EST5EDT,M3.2.0,M11.1.0"));
+    var rule = try db.local(io, "EST5EDT,M3.2.0,M11.1.0");
     defer rule.release();
     try testing.expectEqual(.builtin, rule.source());
     try testing.expectEqual(-14400, try offsetAt(&rule, 2024, 7, 1));
-    var empty = try db.local(io, .init(""));
+    var empty = try db.local(io, "");
     defer empty.release();
     try testing.expectEqualStrings("UTC", (try empty.get().infoAt(almanac.instant.min)).abbreviation);
-    try testing.expectError(error.ZoneNotFound, db.local(io, .init("Not a zone")));
+    try testing.expectError(error.ZoneNotFound, db.local(io, "Not a zone"));
     if (@import("builtin").target.os.tag == .windows) {
         // Unset on Windows, which has no localtime link: the system's own zone, by its time zone
         // key through CLDR, read from the embedded data, never a file of the zoneinfo tree.
@@ -154,14 +154,14 @@ test "refresh: a changed file is a new zone, and the old one lives while held" {
     defer quarantine.deinit();
     var db = Database.init(quarantine.allocator(), .{ .zoneinfo = .of(tree.zones) });
     defer db.deinit();
-    var old = try db.zone(io, .init("America/New_York"));
+    var old = try db.zone(io, "America/New_York");
     defer old.release();
     try testing.expectEqual(Database.Refreshed{}, try db.refresh(io));
     // The file now holds Lisbon's rules.
     try tree.zones.deleteFile(io, "America/New_York");
     try tree.zones.writeFile(io, .{ .sub_path = "America/New_York", .data = zoneinfo.Europe_Lisbon });
     try testing.expectEqual(Database.Refreshed{ .replaced = 1 }, try db.refresh(io));
-    var fresh = try db.zone(io, .init("America/New_York"));
+    var fresh = try db.zone(io, "America/New_York");
     defer fresh.release();
     try testing.expect(!old.same(&fresh));
     try testing.expectEqual(3600, try offsetAt(&fresh, 2024, 7, 1));
@@ -181,18 +181,18 @@ test "every read's failure and cancel, and the cache left as it was" {
     var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
     defer db.deinit();
     try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .dirOpenFile, .n = 1 } }, .fault = .{ .fail = error.AccessDenied } }});
-    try testing.expectError(error.ReadFailed, db.zone(io, .init("America/New_York")));
+    try testing.expectError(error.ReadFailed, db.zone(io, "America/New_York"));
     try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .dirOpenFile, .n = 1 } }, .fault = .cancel }});
-    try testing.expectError(error.Canceled, db.zone(io, .init("America/New_York")));
+    try testing.expectError(error.Canceled, db.zone(io, "America/New_York"));
     try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .fileReadPositional, .n = 1 } }, .fault = .{ .fail = error.InputOutput } }});
-    try testing.expectError(error.ReadFailed, db.zone(io, .init("America/New_York")));
+    try testing.expectError(error.ReadFailed, db.zone(io, "America/New_York"));
     // A short read is read on: the zone loads whole.
     try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .fileReadPositional, .n = 1 } }, .fault = .{ .short = 1 } }});
-    var short = try db.zone(io, .init("America/New_York"));
+    var short = try db.zone(io, "America/New_York");
     defer short.release();
     try testing.expectEqual(-14400, try offsetAt(&short, 2024, 7, 1));
     try fio.setPlan(&.{});
-    var ny = try db.zone(io, .init("America/New_York"));
+    var ny = try db.zone(io, "America/New_York");
     defer ny.release();
     try testing.expectEqual(-14400, try offsetAt(&ny, 2024, 7, 1));
 }

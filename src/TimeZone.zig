@@ -72,15 +72,17 @@ pub fn fixed(offset: Offset) TimeZone {
 }
 
 /// The zone a POSIX TZ string describes (`EST5EDT,M3.2.0,M11.1.0`). Daylight saving time without
-/// a rule is refused rather than given an implementation's default.
-pub fn posix(text: aegis.input.Untrusted([]const u8)) PosixError!TimeZone {
-    const rule = try posix_rule.parse(text.readForParse());
+/// a rule is refused rather than given an implementation's default. Any text may be given: what is no
+/// TZ string is `Invalid`.
+pub fn posix(text: []const u8) PosixError!TimeZone {
+    const rule = try posix_rule.parse(text);
     return .{ .initial = rule.std, .footer = rule };
 }
 
 /// The zone a TZif file describes, its tables and `iana_name` copied into `gpa`; `free` returns them.
-pub fn fromTzif(gpa: Allocator, bytes: aegis.input.Untrusted([]const u8), iana_name: ?[]const u8) TzifError!TimeZone {
-    var parsed = try tzif.parse(gpa, bytes.readForParse());
+/// Any bytes may be given: every count, index and offset in them is checked.
+pub fn fromTzif(gpa: Allocator, bytes: []const u8, iana_name: ?[]const u8) TzifError!TimeZone {
+    var parsed = try tzif.parse(gpa, bytes);
     errdefer parsed.deinit(gpa);
     const owned_name = if (iana_name) |n| try gpa.dupe(u8, n) else null;
     return .{

@@ -15,7 +15,6 @@ const windows_zones = @import("zone.zig").windows;
 const target_os = @import("builtin").target.os.tag;
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
-const Untrusted = aegis.input.Untrusted([]const u8);
 
 /// `ZoneNotFound`: no source has the zone (a name that climbs out of the zoneinfo directory names
 /// none). `Corrupt`: its file is no TZif file. `LeapSeconds`: its file counts leap seconds (a
@@ -159,28 +158,27 @@ pub fn validName(name: []const u8) bool {
 /// The zone `name` names, from the cache or loaded from the sources the options name: the system's
 /// files beneath `zoneinfo`, then the embedded data, read only when the system has no such zone;
 /// a damaged or unreadable system file is an error, never a silent second answer. "UTC" that no
-/// source has is the built-in UTC.
-pub fn zone(db: *Database, io: Io, name: Untrusted) ZoneError!Zone {
-    const text = name.readForParse();
-    if (!validName(text)) return error.ZoneNotFound;
+/// source has is the built-in UTC. Any text may be given: one that is no `validName` names no zone.
+pub fn zone(db: *Database, io: Io, name: []const u8) ZoneError!Zone {
+    if (!validName(name)) return error.ZoneNotFound;
     {
         var guard = db.cache.read(io) catch |err| return lockError(err);
         defer guard.deinit(io);
-        if (guard.value().entries.get(text)) |e| return e.zone.retain();
+        if (guard.value().entries.get(name)) |e| return e.zone.retain();
     }
-    var loaded = try db.load(io, text);
+    var loaded = try db.load(io, name);
     errdefer loaded.zone.release();
     errdefer if (loaded.path) |p| db.gpa.free(p);
     var guard = db.cache.write(io) catch |err| return lockError(err);
     defer guard.deinit(io);
     const cache = guard.value();
     // Another caller may have loaded it meanwhile: theirs is kept.
-    if (cache.entries.get(text)) |e| {
+    if (cache.entries.get(name)) |e| {
         loaded.zone.release();
         if (loaded.path) |p| db.gpa.free(p);
         return e.zone.retain();
     }
-    const key = try db.gpa.dupe(u8, text);
+    const key = try db.gpa.dupe(u8, name);
     errdefer db.gpa.free(key);
     try cache.entries.put(db.gpa, key, loaded);
     return loaded.zone.retain();
@@ -199,7 +197,7 @@ fn load(db: *Database, io: Io, name: []const u8) ZoneError!Entry {
         if (try db.loadSystem(io, dir.get(), name)) |e| return e;
     }
     if (db.options.embedded) |data| if (data.find(name)) |bytes| {
-        var value = TimeZone.fromTzif(db.gpa, .init(bytes), name) catch |err| return switch (err) {
+        var value = TimeZone.fromTzif(db.gpa, bytes, name) catch |err| return switch (err) {
             // The embedded data is almanac's own, checked when it was generated.
             error.Corrupt, error.LeapSeconds => unreachable,
             error.OutOfMemory => error.OutOfMemory,
@@ -304,7 +302,7 @@ fn readZone(db: *Database, io: Io, dir: Io.Dir, path: []const u8, name: ?[]const
     const bytes = try db.gpa.alloc(u8, @intCast(stat.size));
     defer db.gpa.free(bytes);
     const n = file.readPositionalAll(io, bytes, 0) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed;
-    var value = TimeZone.fromTzif(db.gpa, .init(bytes[0..n]), name) catch |err| return switch (err) {
+    var value = TimeZone.fromTzif(db.gpa, bytes[0..n], name) catch |err| return switch (err) {
         error.Corrupt => error.Corrupt,
         error.LeapSeconds => error.LeapSeconds,
         error.OutOfMemory => error.OutOfMemory,
@@ -319,36 +317,35 @@ fn readZone(db: *Database, io: Io, dir: Io.Dir, path: []const u8, name: ?[]const
 /// system's, empty is UTC, `:name` or a zone name is that zone, anything else a POSIX TZ string.
 /// The system's is the zone the `localtime` link names (its target's path past `zoneinfo/`), or the
 /// file it reaches where that names none; with no `localtime`, UTC. almanac reads no environment.
-pub fn local(db: *Database, io: Io, tz: ?Untrusted) ZoneError!Zone {
-    if (tz) |given| {
-        const text = given.readForParse();
-        if (text.len == 0) return db.zone(io, .init("UTC"));
+pub fn local(db: *Database, io: Io, tz: ?[]const u8) ZoneError!Zone {
+    if (tz) |text| {
+        if (text.len == 0) return db.zone(io, "UTC");
         const name = if (text[0] == ':') text[1..] else text;
         if (validName(name)) {
-            if (db.zone(io, .init(name))) |z| return z else |err| if (err != error.ZoneNotFound) return err;
+            if (db.zone(io, name)) |z| return z else |err| if (err != error.ZoneNotFound) return err;
         }
-        const rule = TimeZone.posix(.init(text)) catch return error.ZoneNotFound;
+        const rule = TimeZone.posix(text) catch return error.ZoneNotFound;
         return db.builtin(rule);
     }
     if (target_os == .windows) return db.windowsLocal(io);
-    const etc = (db.options.localtime orelse return db.zone(io, .init("UTC"))).get();
+    const etc = (db.options.localtime orelse return db.zone(io, "UTC")).get();
     var target: [512]u8 = undefined;
     if (etc.readLink(io, "localtime", &target)) |n| {
         const link = target[0..n];
         if (std.mem.findLast(u8, link, "zoneinfo/")) |at| {
             const name = link[at + "zoneinfo/".len ..];
             if (validName(name)) {
-                if (db.zone(io, .init(name))) |z| return z else |err| if (err != error.ZoneNotFound) return err;
+                if (db.zone(io, name)) |z| return z else |err| if (err != error.ZoneNotFound) return err;
             }
         }
     } else |err| switch (err) {
         error.NotLink => {},
-        error.FileNotFound => return db.zone(io, .init("UTC")),
+        error.FileNotFound => return db.zone(io, "UTC"),
         error.Canceled => return error.Canceled,
         else => return error.ReadFailed,
     }
     // A copy, or a link naming no zone: the file it reaches, with no name.
-    var entry = try db.readZone(io, etc, "localtime", null) orelse return db.zone(io, .init("UTC"));
+    var entry = try db.readZone(io, etc, "localtime", null) orelse return db.zone(io, "UTC");
     if (entry.path) |p| db.gpa.free(p);
     entry.zone.from = .builtin;
     return entry.zone;
@@ -382,7 +379,7 @@ fn windowsLocal(db: *Database, io: Io) ZoneError!Zone {
     const length = std.mem.findScalar(u16, &info.key_name, 0) orelse info.key_name.len;
     var name: [512]u8 = undefined;
     const n = std.unicode.utf16LeToUtf8(&name, info.key_name[0..length]) catch return error.ZoneNotFound;
-    return db.zone(io, .init(ianaForWindows(name[0..n]) orelse return error.ZoneNotFound));
+    return db.zone(io, ianaForWindows(name[0..n]) orelse return error.ZoneNotFound);
 }
 
 pub const Refreshed = struct {

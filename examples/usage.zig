@@ -9,7 +9,7 @@ pub fn main(init: std.process.Init) !void {
     // `.zoneinfo`, a directory the caller opens).
     var db = almanac.Database.init(init.gpa, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
-    var lisbon = try db.zone(io, .init("Europe/Lisbon"));
+    var lisbon = try db.zone(io, "Europe/Lisbon");
     defer lisbon.release();
 
     // An instant read from RFC 3339 text, seen in Lisbon.

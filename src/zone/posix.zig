@@ -3,9 +3,11 @@
 //! times past any table. A string is parsed into a `Rule` of fixed size, and evaluated in closed
 //! form: the transitions of the years around an instant, compared.
 const std = @import("std");
+const aegis = @import("aegis");
 const units = @import("../units.zig");
 const calendar = @import("../calendar.zig");
 const Offset = units.Offset;
+const Untrusted = aegis.input.Untrusted([]const u8);
 
 /// The longest abbreviation kept (`WEST` is four bytes; RFC 8536 asks for 3 to 6).
 pub const max_abbreviation = 16;
@@ -179,18 +181,23 @@ pub const Error = error{Invalid};
 /// Parses a TZ string: `std offset [dst [offset] [,start[/time],end[/time]]]`. Daylight saving
 /// time without a rule is refused, not given an implementation's default.
 pub fn parse(text: []const u8) Error!Rule {
-    var p: Parser = .{ .text = text };
+    var p: Parser = .{ .text = .init(text) };
     const rule = try p.rule();
     if (p.at != text.len) return error.Invalid;
     return rule;
 }
 
 const Parser = struct {
-    text: []const u8,
+    /// Whatever the caller was given (`$TZ`, a file's footer): each byte checked as it is read.
+    text: Untrusted,
     at: usize = 0,
 
+    fn bytes(p: *const Parser) []const u8 {
+        return p.text.readForParse();
+    }
+
     fn peek(p: *const Parser) ?u8 {
-        return if (p.at < p.text.len) p.text[p.at] else null;
+        return if (p.at < p.bytes().len) p.bytes()[p.at] else null;
     }
 
     fn eat(p: *Parser, c: u8) bool {
@@ -221,7 +228,7 @@ const Parser = struct {
             while (p.peek()) |c| : (p.at += 1) {
                 if (!(std.ascii.isAlphanumeric(c) or c == '+' or c == '-')) break;
             }
-            const n = p.text[begin..p.at];
+            const n = p.bytes()[begin..p.at];
             if (!p.eat('>') or n.len < 3 or n.len > max_abbreviation) return error.Invalid;
             return n;
         }
@@ -229,7 +236,7 @@ const Parser = struct {
         while (p.peek()) |c| : (p.at += 1) {
             if (!std.ascii.isAlphabetic(c)) break;
         }
-        const n = p.text[begin..p.at];
+        const n = p.bytes()[begin..p.at];
         if (n.len < 3 or n.len > max_abbreviation) return error.Invalid;
         return n;
     }

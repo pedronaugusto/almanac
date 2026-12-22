@@ -60,7 +60,7 @@ const Runner = struct {
             const minutes = (dt.sinceEpoch().negate() catch return error.Invalid).convert(.minute, i32, .exact) catch return error.Invalid;
             const seconds = minutes.convert(.second, i32, .exact) catch return error.Invalid;
             break :blk try r.db.fixedZone(try almanac.Offset.init(seconds.raw()));
-        } else try r.db.zone(testing.io, .init(name));
+        } else try r.db.zone(testing.io, name);
         try r.zones.append(testing.allocator, z);
         return r.zones.items[r.zones.items.len - 1].get();
     }
@@ -762,7 +762,7 @@ fn duration(f: Span.Signed) Span {
 test "transcribed: each unit's total of P5Y5M5W5DT5H5M5.005005005S from a date and from a zoned value" {
     var db = almanac.Database.init(testing.allocator, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
-    var utc = try db.zone(testing.io, .init("UTC"));
+    var utc = try db.zone(testing.io, "UTC");
     defer utc.release();
     const d = duration(.{ .years = 5, .months = 5, .weeks = 5, .days = 5, .hours = 5, .minutes = 5, .seconds = 5, .milliseconds = 5, .microseconds = 5, .nanoseconds = 5 });
     const plain = (try almanac.Date.init(2000, 1, 1)).relativeTo();
@@ -845,7 +845,7 @@ test "transcribed: forty days in months depends on the months it spans" {
 test "transcribed: a week and an hour in days from a zoned value" {
     var db = almanac.Database.init(testing.allocator, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
-    var utc = try db.zone(testing.io, .init("UTC"));
+    var utc = try db.zone(testing.io, "UTC");
     defer utc.release();
     const rel = (try almanac.Zoned.init(almanac.Timestamp.fromRaw(0), utc.get())).relativeTo();
     const seven: f64 = 7;

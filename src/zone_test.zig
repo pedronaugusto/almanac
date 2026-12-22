@@ -4,7 +4,6 @@
 //! that change only an abbreviation passed over, fixed offsets, the cursor, and the reader and the
 //! rules on arbitrary bytes.
 const std = @import("std");
-const aegis = @import("aegis");
 const shakedown = @import("shakedown");
 const almanac = @import("almanac.zig");
 const posix = @import("zone.zig").posix;
@@ -12,7 +11,6 @@ const tzif = @import("zone.zig").tzif;
 const TimeZone = almanac.TimeZone;
 const Timestamp = almanac.Timestamp;
 const testing = std.testing;
-const Untrusted = aegis.input.Untrusted([]const u8);
 
 const zoneinfo = @import("zoneinfo");
 const new_york = zoneinfo.America_New_York;
@@ -40,7 +38,7 @@ fn expectInfo(zone: *const TimeZone, at: Timestamp, offset: i32, dst: bool, abbr
 }
 
 fn zoneOf(text: []const u8) !TimeZone {
-    return TimeZone.posix(Untrusted.init(text));
+    return TimeZone.posix(text);
 }
 
 test "POSIX strings: what is refused" {
@@ -125,7 +123,7 @@ test "fixed offsets and UTC" {
 }
 
 test "TZif: New York from local mean time to the rule past the table" {
-    var z = try TimeZone.fromTzif(testing.allocator, Untrusted.init(new_york), "America/New_York");
+    var z = try TimeZone.fromTzif(testing.allocator, new_york, "America/New_York");
     defer z.free();
     try testing.expectEqualStrings("America/New_York", z.name().?);
     try expectInfo(&z, utc(1883, 11, 18, 16, 59, 59), -17762, false, "LMT");
@@ -143,7 +141,7 @@ test "TZif: New York from local mean time to the rule past the table" {
 }
 
 test "TZif: Lisbon's years on Central European time, where only the name changed" {
-    var z = try TimeZone.fromTzif(testing.allocator, Untrusted.init(lisbon), null);
+    var z = try TimeZone.fromTzif(testing.allocator, lisbon, null);
     defer z.free();
     try expectInfo(&z, utc(1992, 9, 27, 0, 59, 59), 3600, true, "WEST");
     try expectInfo(&z, utc(1992, 9, 27, 1, 0, 0), 3600, false, "CET");
@@ -157,12 +155,12 @@ test "TZif: Lisbon's years on Central European time, where only the name changed
 }
 
 test "TZif: Lord Howe's half hour, and Apia's lost day" {
-    var howe = try TimeZone.fromTzif(testing.allocator, Untrusted.init(lord_howe), null);
+    var howe = try TimeZone.fromTzif(testing.allocator, lord_howe, null);
     defer howe.free();
     try expectInfo(&howe, utc(2024, 4, 6, 14, 59, 59), 39600, true, "+11");
     try expectInfo(&howe, utc(2024, 4, 6, 15, 0, 0), 37800, false, "+1030");
     try expectInfo(&howe, utc(2024, 10, 5, 15, 30, 0), 39600, true, "+11");
-    var samoa = try TimeZone.fromTzif(testing.allocator, Untrusted.init(apia), null);
+    var samoa = try TimeZone.fromTzif(testing.allocator, apia, null);
     defer samoa.free();
     try expectInfo(&samoa, utc(2011, 12, 30, 9, 59, 59), -36000, true, "-10");
     try expectInfo(&samoa, utc(2011, 12, 30, 10, 0, 0), 50400, true, "+14");
@@ -220,7 +218,7 @@ fn linear(zone: *const TimeZone, seconds: i64) almanac.Offset {
 
 fn anyLookups(_: void, case: *shakedown.Case) !void {
     const which = shakedown.gen.intRange(case.source, usize, 0, files.len - 1);
-    var z = try TimeZone.fromTzif(testing.allocator, Untrusted.init(files[which]), null);
+    var z = try TimeZone.fromTzif(testing.allocator, files[which], null);
     defer z.free();
     var cursor: TimeZone.Cursor = .{ .index = shakedown.gen.intRange(case.source, usize, 0, 1000) };
     // A run of nearby instants, as a caller with a cursor makes them.
@@ -288,7 +286,7 @@ test "fuzz: TZ strings on mutated rules parse or are refused, and what parses ev
 fn anyFile(_: void, case: *shakedown.Case) !void {
     var buffer: [4096]u8 = undefined;
     const bytes = shakedown.gen.mutated(case.source, &buffer, &files);
-    var z = TimeZone.fromTzif(testing.allocator, Untrusted.init(bytes), "fuzzed") catch return;
+    var z = TimeZone.fromTzif(testing.allocator, bytes, "fuzzed") catch return;
     defer z.free();
     const seconds = shakedown.gen.intRange(case.source, i64, -300_000_000_000, 250_000_000_000);
     const t: Timestamp = .fromRaw(@as(i96, seconds) * std.time.ns_per_s);

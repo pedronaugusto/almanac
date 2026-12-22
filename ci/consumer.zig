@@ -7,7 +7,7 @@ const almanac = @import("almanac");
 pub fn main(init: std.process.Init) !void {
     var db = almanac.Database.init(init.gpa, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
-    var lisbon = try db.zone(init.io, .init("Europe/Lisbon"));
+    var lisbon = try db.zone(init.io, "Europe/Lisbon");
     defer lisbon.release();
     const t = try almanac.text.parseTimestamp("2026-03-29T00:30:00Z", .{});
     _ = try almanac.Zoned.init(t, lisbon.get());

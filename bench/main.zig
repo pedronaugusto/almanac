@@ -81,7 +81,7 @@ fn rows(r: Report, gpa: std.mem.Allocator, io: std.Io, selected: []const []const
     var db = almanac.Database.init(gpa, .{ .embedded = &almanac.tzdb });
     defer db.deinit();
     for ([_][]const u8{ "UTC", "America/New_York", "Europe/Lisbon" }) |name| {
-        var zone = try db.zone(io, .init(name));
+        var zone = try db.zone(io, name);
         defer zone.release();
         const tz = zone.get();
         var label: [64]u8 = undefined;
@@ -99,7 +99,7 @@ fn rows(r: Report, gpa: std.mem.Allocator, io: std.Io, selected: []const []const
         }.f);
         if (wanted(selected, "tz/load")) try r.time(try std.mem.print(&label, "tz/load/{s}", .{name}), @max(n / 1000, 1), name, struct {
             fn f(zone_name: []const u8, _: usize) !void {
-                var loaded = try almanac.TimeZone.fromTzif(std.heap.page_allocator, .init(almanac.tzdb.find(zone_name).?), zone_name);
+                var loaded = try almanac.TimeZone.fromTzif(std.heap.page_allocator, almanac.tzdb.find(zone_name).?, zone_name);
                 defer loaded.free();
                 sink +%= loaded.transitions.len;
             }

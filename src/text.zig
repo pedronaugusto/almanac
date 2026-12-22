@@ -73,7 +73,7 @@ pub fn parseZoned(db: *Database, io: std.Io, text: []const u8, options: ParseZon
     const dt = try iso.dateTime(text, reading);
     const annotation = dt.zone orelse return invalid(reading, text.len, "a time zone annotation");
     var zone = switch (annotation) {
-        .name => |n| try db.zone(io, .init(n)),
+        .name => |n| try db.zone(io, n),
         .offset => |o| try db.fixedZone(o),
     };
     errdefer zone.release();

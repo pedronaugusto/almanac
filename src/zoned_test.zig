@@ -3,7 +3,6 @@
 //! arithmetic and differences across a change of offset, rounding by a day's own length, spans
 //! measured from a zoned value, and resolution against a brute-force search of a zone's offsets.
 const std = @import("std");
-const aegis = @import("aegis");
 const shakedown = @import("shakedown");
 const almanac = @import("almanac.zig");
 const zoneinfo = @import("zoneinfo");
@@ -13,7 +12,6 @@ const Span = almanac.Span;
 const DateTime = almanac.DateTime;
 const resolve = almanac.resolve;
 const testing = std.testing;
-const Untrusted = aegis.input.Untrusted([]const u8);
 const ns_per_s = std.time.ns_per_s;
 
 fn dt(y: i16, mo: u8, d: u8, h: u8, mi: u8, s: u8) DateTime {
@@ -40,7 +38,7 @@ fn expectSpan(want: Span.Signed, got: Span) !void {
 }
 
 fn newYork() !TimeZone {
-    return TimeZone.fromTzif(testing.allocator, Untrusted.init(zoneinfo.America_New_York), "America/New_York");
+    return TimeZone.fromTzif(testing.allocator, zoneinfo.America_New_York, "America/New_York");
 }
 
 fn at(zone: *const TimeZone, d: DateTime) !Zoned {
@@ -91,7 +89,7 @@ test "a written offset against the zone's: use, ignore, prefer, reject" {
     try testing.expectEqual(utc(2024, 11, 3, 4, 30, 0), try resolve.resolveWithOffset(&ny, fold, offset(-10800), .use, .compatible, false));
     try testing.expectEqual(utc(2024, 11, 3, 6, 30, 0), try resolve.resolveWithOffset(&ny, fold, offset(-10800), .ignore, .later, false));
     // Lisbon's local mean time, -0:36:45, written to the minute as -00:37.
-    var lisbon = try TimeZone.fromTzif(testing.allocator, Untrusted.init(zoneinfo.Europe_Lisbon), null);
+    var lisbon = try TimeZone.fromTzif(testing.allocator, zoneinfo.Europe_Lisbon, null);
     defer lisbon.free();
     const old = dt(1900, 1, 1, 0, 0, 0);
     try testing.expectError(error.OffsetConflict, resolve.resolveWithOffset(&lisbon, old, offset(-2220), .reject, .compatible, false));
@@ -100,7 +98,7 @@ test "a written offset against the zone's: use, ignore, prefer, reject" {
 
 test "the start of a day the zone skips midnight on" {
     // Brazil's old rule: daylight saving began at midnight.
-    const brazil = try TimeZone.posix(Untrusted.init("<-03>3<-02>,M10.1.0/0,M2.3.0/0"));
+    const brazil = try TimeZone.posix("<-03>3<-02>,M10.1.0/0,M2.3.0/0");
     try testing.expectEqual(utc(2017, 10, 1, 3, 0, 0), try resolve.startOfDay(&brazil, dt(2017, 10, 1, 0, 0, 0).date));
     const z = try (try Zoned.fromDateTime(dt(2017, 10, 1, 12, 0, 0), &brazil, .reject)).startOfDay();
     try testing.expect(z.dateTime().eql(dt(2017, 10, 1, 1, 0, 0)));
@@ -194,7 +192,7 @@ fn offsetsOf(zone: *const TimeZone, out: *std.ArrayList(i32)) !void {
 
 fn anyWallClock(_: void, case: *shakedown.Case) !void {
     const files = [_][]const u8{ zoneinfo.America_New_York, zoneinfo.Europe_Lisbon, zoneinfo.Australia_Lord_Howe, zoneinfo.Pacific_Apia };
-    var zone = try TimeZone.fromTzif(testing.allocator, Untrusted.init(files[shakedown.gen.intRange(case.source, usize, 0, files.len - 1)]), null);
+    var zone = try TimeZone.fromTzif(testing.allocator, files[shakedown.gen.intRange(case.source, usize, 0, files.len - 1)], null);
     defer zone.free();
     // Near a transition most of the time, where gaps and folds are.
     var base = shakedown.gen.intRange(case.source, i64, -3_000_000_000, 4_000_000_000);

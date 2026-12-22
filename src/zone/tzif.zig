@@ -3,10 +3,12 @@
 //! path), so every count is bounded by what the file still holds before anything is read or
 //! allocated, and every index, offset and abbreviation is checked.
 const std = @import("std");
+const aegis = @import("aegis");
 const units = @import("../units.zig");
 const posix = @import("posix.zig");
 const Offset = units.Offset;
 const Allocator = std.mem.Allocator;
+const Untrusted = aegis.input.Untrusted([]const u8);
 
 /// `Corrupt`: the bytes are no TZif file RFC 8536 allows. `LeapSeconds`: the file counts leap
 /// seconds (a `right/` zone), which almanac's POSIX time does not.
@@ -44,12 +46,18 @@ const Header = struct {
 };
 
 const Reader = struct {
-    bytes: []const u8,
+    /// Whatever the file held: every count in it is checked against what is left.
+    file: Untrusted,
     at: usize = 0,
 
+    /// The bytes not read yet.
+    fn left(r: *const Reader) []const u8 {
+        return r.file.readForParse()[r.at..];
+    }
+
     fn take(r: *Reader, n: u64) Error![]const u8 {
-        if (n > r.bytes.len - r.at) return error.Corrupt;
-        const out = r.bytes[r.at..][0..@intCast(n)];
+        if (n > r.left().len) return error.Corrupt;
+        const out = r.left()[0..@intCast(n)];
         r.at += @intCast(n);
         return out;
     }
@@ -82,7 +90,7 @@ const Reader = struct {
 
 /// Parses a TZif file into its tables.
 pub fn parse(gpa: Allocator, bytes: []const u8) Error!Parsed {
-    var r: Reader = .{ .bytes = bytes };
+    var r: Reader = .{ .file = .init(bytes) };
     const first = try r.header();
     if (first.version == 0) return block(gpa, &r, first, 4, false);
     // Version 2 and later: the version 1 block is skipped, then read again with 64-bit times.
@@ -94,7 +102,7 @@ pub fn parse(gpa: Allocator, bytes: []const u8) Error!Parsed {
 
 fn block(gpa: Allocator, r: *Reader, h: Header, comptime time_size: u8, footer: bool) Error!Parsed {
     // Every count is bounded by the bytes left before anything is allocated.
-    if (h.blockLen(time_size) > r.bytes.len - r.at) return error.Corrupt;
+    if (h.blockLen(time_size) > r.left().len) return error.Corrupt;
     if (h.leapcnt != 0) return error.LeapSeconds;
     const Time = if (time_size == 4) i32 else i64;
 
@@ -131,10 +139,10 @@ fn block(gpa: Allocator, r: *Reader, h: Header, comptime time_size: u8, footer: 
     var rule: ?posix.Rule = null;
     if (footer) {
         if ((try r.take(1))[0] != '\n') return error.Corrupt;
-        const rest = r.bytes[r.at..];
+        const rest = r.left();
         const end = std.mem.findScalar(u8, rest, '\n') orelse return error.Corrupt;
         if (end + 1 != rest.len) return error.Corrupt;
         if (end > 0) rule = posix.parse(rest[0..end]) catch return error.Corrupt;
-    } else if (r.at != r.bytes.len) return error.Corrupt;
+    } else if (r.left().len != 0) return error.Corrupt;
     return .{ .transitions = transitions, .kinds = kinds, .types = types, .footer = rule };
 }

@@ -5,7 +5,6 @@
 //! in testdata/zoneinfo are compared here; with `-Dzic-out=<directory of zic's output>` every zone
 //! there is (a trial: run it in a release build).
 const std = @import("std");
-const aegis = @import("aegis");
 const almanac = @import("almanac.zig");
 const zic = @import("zic");
 const tzdata = @import("tzdata");
@@ -16,7 +15,6 @@ const windows_tool = @import("windows_tool");
 const windows_zones = @import("zone.zig").windows;
 const TimeZone = almanac.TimeZone;
 const testing = std.testing;
-const Untrusted = aegis.input.Untrusted([]const u8);
 const ns_per_s = std.time.ns_per_s;
 
 test "regenerating the embedded database from tzdata/ reproduces it byte for byte" {
@@ -48,7 +46,7 @@ test "every name in the embedded database loads" {
 
 fn loads(name: []const u8) !void {
     errdefer std.debug.print("{s}\n", .{name});
-    var z = try TimeZone.fromTzif(testing.allocator, Untrusted.init(embedded.find(name).?), name);
+    var z = try TimeZone.fromTzif(testing.allocator, embedded.find(name).?, name);
     defer z.free();
     _ = try z.offsetAt(almanac.instant.min);
     _ = try z.offsetAt(almanac.instant.max);
@@ -112,12 +110,12 @@ fn same(name: []const u8, ours: *const TimeZone, theirs: *const TimeZone, second
 }
 
 fn compareOne(name: []const u8, theirs_bytes: []const u8) !void {
-    var ours = try TimeZone.fromTzif(testing.allocator, Untrusted.init(embedded.find(name) orelse {
+    var ours = try TimeZone.fromTzif(testing.allocator, embedded.find(name) orelse {
         std.debug.print("{s}: not in the embedded data\n", .{name});
         return error.TestUnexpectedResult;
-    }), name);
+    }, name);
     defer ours.free();
-    var theirs = try TimeZone.fromTzif(testing.allocator, Untrusted.init(theirs_bytes), name);
+    var theirs = try TimeZone.fromTzif(testing.allocator, theirs_bytes, name);
     defer theirs.free();
     try agree(name, &ours, &theirs);
 }
