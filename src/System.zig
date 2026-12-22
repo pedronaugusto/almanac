@@ -22,7 +22,7 @@ etc: ?aegis.own.Dir,
 
 pub const Options = struct {
     /// `&almanac.tzdb`, read where the machine has no such zone. Null adds nothing to the program;
-    /// Windows has no zone files, so there a null means UTC and fixed offsets alone.
+    /// Windows has no zone files, so there, with no `zoneinfo_path`, null leaves no named zone but UTC.
     embedded: ?*const Embedded = null,
     /// Where the zone files are; null tries `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo` and
     /// `/etc/zoneinfo`, and takes the first there is.
