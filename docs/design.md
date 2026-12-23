@@ -165,7 +165,10 @@ Names are untrusted. A name is components of letters, digits, `_`, `-` and `+` j
 empty, `.` or `..`; anything else names no zone, so no path outside the zoneinfo directory is formed
 from one. The system's files are read beneath the caller's `zoneinfo` directory handle: every prefix
 of the path is checked for a link, and a link is followed only while it stays beneath (an absolute
-target or one that climbs out names no zone), at most eight links deep. A file over `max_zone_bytes`
+target or one that climbs out names no zone), at most eight links deep. A name is its exact spelling:
+where the file system finds a component with a letter's case changed, the directory's listing says
+whether the component is spelled so, and a zone has one name, one cache entry and one answer on every
+file system, as in the embedded data. A file over `max_zone_bytes`
 is `TooLarge` before it is read; a damaged one is `Corrupt`, never a silent fallback to the embedded
 data, which is consulted only where the system has no such zone.
 
@@ -264,7 +267,7 @@ refused and, when parsed, answer consistently. Resolution is checked on New York
 every disambiguation and offset policy, Lisbon's local mean time written to the minute, a day whose
 midnight is skipped, zoned arithmetic, differences, rounding and spans across changes of offset, and a
 property that the candidates and the `compatible` resolution agree with a brute-force search over every
-offset the zone uses. The database is checked on a temporary zoneinfo tree: names that climb out, links
+offset the zone uses. The database is checked on a temporary zoneinfo tree: names that climb out, names in another case, links
 inside and escaping it, a link loop, damaged and oversized files, the cache's handles, `$TZ`'s forms
 and the `localtime` link, a refresh that replaces and removes zones while the old ones are held, under
 shakedown's quarantine allocator (where a use after free faults), and failures, a short read and a

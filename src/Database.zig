@@ -159,7 +159,8 @@ pub fn validName(name: []const u8) bool {
 /// The zone `name` names, from the cache or loaded from the sources the options name: the system's
 /// files beneath `zoneinfo`, then the embedded data, read only when the system has no such zone;
 /// a damaged or unreadable system file is an error, never a silent second answer. "UTC" that no
-/// source has is the built-in UTC. Any text may be given: one that is no `validName` names no zone.
+/// source has is the built-in UTC. Any text may be given: one that is no `validName` names no zone,
+/// and a name is its exact spelling, `europe/lisbon` no zone, on a file system that ignores case too.
 pub fn zone(db: *Database, io: Io, name: []const u8) ZoneError!Zone {
     if (!validName(name)) return error.ZoneNotFound;
     {
@@ -224,22 +225,30 @@ fn builtin(db: *Database, value: TimeZone) ZoneError!Zone {
 const max_links = 8;
 
 /// The path `name` reaches beneath `dir`, each link in it followed while it stays beneath; null
-/// where it does not exist, `ZoneNotFound` where a link leaves the directory.
+/// where it does not exist, spelled as it is, `ZoneNotFound` where a link leaves the directory.
 fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, buffer: *[512]u8) ZoneError!?[]const u8 {
     var path: std.ArrayList(u8) = .initBuffer(buffer[0..256]);
     path.appendSliceAssumeCapacity(name);
     var hops: usize = 0;
+    // The bytes at the path's end that are still `name`'s, their spelling not checked yet; what a
+    // link's target gives is the directory's own.
+    var unchecked = name.len;
     // Each prefix of the path, shortest first, is checked for a link.
     var end: usize = 0;
     while (end < path.items.len) {
         end = std.mem.findScalarPos(u8, path.items, end + 1, '/') orelse path.items.len;
         var target_buffer: [256]u8 = undefined;
-        const n = dir.readLink(io, path.items[0..end], &target_buffer) catch |err| switch (err) {
-            error.NotLink => continue,
+        const linked: ?usize = dir.readLink(io, path.items[0..end], &target_buffer) catch |err| switch (err) {
+            error.NotLink => null,
             error.FileNotFound, error.NotDir => return null,
             error.Canceled => return error.Canceled,
             else => return error.ReadFailed,
         };
+        if (path.items.len - end < unchecked) {
+            if (!try spelledSo(io, dir, path.items[0..end])) return null;
+            unchecked = path.items.len - end;
+        }
+        const n = linked orelse continue;
         hops += 1;
         if (hops > max_links) return error.ZoneNotFound;
         const target = target_buffer[0..n];
@@ -280,6 +289,37 @@ fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, buffer: *[512]u8) ZoneErro
         end = 0;
     }
     return path.items;
+}
+
+/// Whether the entry `path` reaches beneath `dir` has its last component's very spelling: a file
+/// system that ignores case reaches `Lisbon` as `LISBON` too. `path` exists and is no longer than
+/// 256 bytes, and only its last component may be a link.
+fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
+    const start = if (std.mem.findScalarLast(u8, path, '/')) |slash| slash + 1 else 0;
+    const letter = for (path[start..], start..) |c, i| {
+        if (std.ascii.isAlphabetic(c)) break i;
+    } else return true;
+    // With one letter's case changed it is not there: the file system tells case apart.
+    var changed_buffer: [256]u8 = undefined;
+    const changed = changed_buffer[0..path.len];
+    @memcpy(changed, path);
+    changed[letter] = if (std.ascii.isUpper(path[letter])) std.ascii.toLower(path[letter]) else std.ascii.toUpper(path[letter]);
+    var target: [256]u8 = undefined;
+    if (dir.readLink(io, changed, &target)) |_| {} else |err| switch (err) {
+        error.NotLink => {},
+        error.FileNotFound => return true,
+        error.Canceled => return error.Canceled,
+        else => return error.ReadFailed,
+    }
+    // It ignores case, or holds both: the directory's own listing says.
+    const parent = if (start == 0) "." else path[0 .. start - 1];
+    var listing = dir.openDir(io, parent, .{ .iterate = true }) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed;
+    defer listing.close(io);
+    var entries = listing.iterate();
+    while (entries.next(io) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed) |entry| {
+        if (std.mem.eql(u8, entry.name, path[start..])) return true;
+    }
+    return false;
 }
 
 /// Loads `name` from the system's zoneinfo, or null where the system has no such zone.

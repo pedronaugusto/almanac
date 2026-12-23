@@ -1,5 +1,5 @@
-//! The zone database: names read beneath the caller's zoneinfo directory and nothing else, links
-//! followed while they stay beneath it, damaged and oversized files refused, the cache's handles,
+//! The zone database: names read beneath the caller's zoneinfo directory and nothing else, in the
+//! spelling its entries have, links followed while they stay beneath it, damaged and oversized files refused, the cache's handles,
 //! the local zone from `$TZ` and the `localtime` link, a refresh that frees nothing in use (under
 //! a quarantine allocator, where a use after free faults), and every read's failure and cancel
 //! under shakedown's FaultIo.
@@ -102,6 +102,31 @@ test "names: read beneath the directory, links followed while they stay beneath 
     try testing.expectEqual(32400, try offsetAt(&tokyo, 2024, 7, 1));
     try testing.expectError(error.Corrupt, both.zone(io, "Bad/Zone"));
     try testing.expectEqualStrings("2026f", tzdb.version());
+}
+
+test "names: a zone's own spelling and no other, whatever the file system makes of case" {
+    var tree = try Tree.init();
+    defer tree.deinit();
+    const io = testing.io;
+    // A link to a directory, the rest of the name past it.
+    try tree.zones.symLink(io, "America", "Old", .{ .is_directory = true });
+    var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .embedded = tzdb });
+    defer db.deinit();
+    for ([_][]const u8{ "Europe/Lisbon", "US/Eastern", "Old/New_York" }) |name| {
+        errdefer std.debug.print("{s}\n", .{name});
+        var z = try db.zone(io, name);
+        defer z.release();
+        try testing.expectEqual(.system, z.source());
+        try testing.expectEqualStrings(name, z.get().name().?);
+    }
+    for ([_][]const u8{ "europe/Lisbon", "Europe/lisbon", "EUROPE/LISBON", "Europe/LisboN", "us/Eastern", "US/eastern", "old/New_York", "Old/new_york" }) |name| {
+        errdefer std.debug.print("{s}\n", .{name});
+        try testing.expectError(error.ZoneNotFound, db.zone(io, name));
+    }
+    // The cache holds the zones, each once.
+    var guard = try db.cache.read(io);
+    defer guard.deinit(io);
+    try testing.expectEqual(3, guard.value().entries.count());
 }
 
 test "the local zone: $TZ as POSIX reads it, else the localtime link" {

@@ -58,15 +58,16 @@ test "a system database closes what it opened" {
         try testing.expectEqual(.system, lisbon.source());
         var rule = try system.database.local(io, "EST5EDT,M3.2.0,M11.1.0");
         defer rule.release();
-        try testing.expectEqual(opened, fio.count(.dirOpenDir));
-        try testing.expectEqual(0, fio.count(.dirClose));
+        // A lookup closes what it opens (a listing, where the file system ignores case).
+        try testing.expectEqual(opened, fio.count(.dirOpenDir) - fio.count(.dirClose));
     }
-    try testing.expectEqual(opened, fio.count(.dirClose));
+    try testing.expectEqual(fio.count(.dirOpenDir), fio.count(.dirClose));
     if (windows) return;
     // `/etc` refused: the zone files' directory, already open, is closed.
+    const closed = fio.count(.dirClose);
     try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .dirOpenDir, .n = 1, .path = .{ .exact = "/etc" } } }, .fault = .{ .fail = error.AccessDenied } }});
     try testing.expectError(error.ReadFailed, System.open(testing.allocator, io, .{ .zoneinfo_path = path }));
-    try testing.expectEqual(opened + 1, fio.count(.dirClose));
+    try testing.expectEqual(closed + 1, fio.count(.dirClose));
 }
 
 test "a missing zoneinfo falls back to the embedded data" {
