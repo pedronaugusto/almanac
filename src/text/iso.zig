@@ -288,9 +288,11 @@ const Reader = struct {
         if (calendars > 1 and critical_calendar) return r.fail("one critical calendar annotation");
     }
 
+    /// The time zone `body` names, which starts where the reader is.
     fn zoneAnnotation(r: *Reader, body: []const u8) ParseError!ZoneAnnotation {
         if (body.len > 0 and (body[0] == '+' or body[0] == '-')) {
-            var inner: Reader = .{ .text = .init(body), .options = r.options };
+            // The same text, ending where the annotation does: an offset in it is one in the text.
+            var inner: Reader = .{ .text = .init(r.bytes()[0 .. r.at + body.len]), .at = r.at, .options = r.options };
             const o = (try inner.offset()) orelse return r.fail("an offset");
             if (!inner.atEnd() or o.numeric.seconds) return r.fail("an offset to the minute");
             return .{ .offset = o.whole().? };

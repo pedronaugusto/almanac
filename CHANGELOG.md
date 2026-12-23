@@ -39,6 +39,7 @@ follow [Semantic Versioning](https://semver.org/).
   every start is at the instant of the next year's end (`EST5EDT,J365/24,0/1`).
 - `Zoned.eql`, and `until` and `since` in date units, take two nameless zones as one only where every local time type of
   theirs is the same too.
+- `Diagnostics.offset` is a byte of the whole text where the offset in a zone annotation is refused (`[+5x]`).
 
 ## [0.1.1] - 2026-12-20
 

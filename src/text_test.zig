@@ -152,6 +152,12 @@ test "zoned text: the diagnostics and the unknown annotations are its own option
     try testing.expectError(error.Invalid, text.parseZoned(&db, io, "2024-07-01T12:00:00Z", .{ .diagnostics = &diagnostics }));
     try testing.expectEqual(20, diagnostics.offset);
     try testing.expectEqualStrings("a time zone annotation", diagnostics.expected);
+    // Within an annotation too, the byte is the text's: the `x` and the offset's end.
+    for ([_]struct { []const u8, usize }{ .{ "2026-10-31T09:00+05:00[+5x]", 25 }, .{ "2026-10-31T09:00+05:00[!+25:00]", 30 } }) |c| {
+        errdefer std.debug.print("{s}\n", .{c[0]});
+        try testing.expectError(error.Invalid, text.parseZoned(&db, io, c[0], .{ .diagnostics = &diagnostics }));
+        try testing.expectEqual(c[1], diagnostics.offset);
+    }
     const annotated = "2024-07-01T12:00:00Z[America/New_York][foo=bar]";
     var read = try text.parseZoned(&db, io, annotated, .{});
     defer read.release();
