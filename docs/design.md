@@ -125,8 +125,9 @@ from -167 to 167 hours) parse into a `Rule` of fixed size. Daylight saving time 
 refused rather than given an implementation's default. A rule is evaluated in closed form: the
 transitions of the years around an instant are computed and sorted, an end before a start at the same
 instant, so daylight saving all year (an end and the next start at once) stays in force. The next and
-previous changes are searched over several years and reported only where every event at that instant
-is known. The calendar repeats every 400 years, weekdays too, so an instant is first taken to its place
+previous changes are searched a few years at a time and reported only where every event at that instant
+is known. A rule whose start and end meet in most years may go long without one: 40 years at the most, the
+longest between two leap years that begin on one weekday, so the search ends past that. The calendar repeats every 400 years, weekdays too, so an instant is first taken to its place
 in the 400 years from 1970, and a rule answers at every second an `i64` counts: a table's last
 transition, and an instant a span reaches, may lie far outside the calendar.
 

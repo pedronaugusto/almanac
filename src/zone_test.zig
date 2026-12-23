@@ -120,6 +120,24 @@ test "POSIX strings: daylight saving all year, and no daylight saving" {
     try testing.expectEqual(null, try plain.nextTransition(utc(2024, 7, 1, 0, 0, 0)));
 }
 
+test "POSIX strings: a rule whose start and end meet in most years changes in the others, however far apart" {
+    // The day after February 28 is March 1, and the two meet, but in a leap year: none between 2096 and 2104.
+    const leap = try zoneOf("AAA0BBB,J60/0,59/1");
+    try expectInfo(&leap, utc(2100, 2, 28, 12, 0, 0), 3600, true, "BBB");
+    try expectInfo(&leap, utc(2104, 2, 29, 12, 0, 0), 0, false, "AAA");
+    for ([_]Timestamp{ utc(2096, 3, 1, 0, 0, 0), utc(2097, 7, 1, 0, 0, 0), utc(2103, 12, 31, 0, 0, 0) }) |t|
+        try testing.expectEqual(utc(2104, 2, 29, 0, 0, 0), (try leap.nextTransition(t)).?.at);
+    for ([_]Timestamp{ utc(2096, 3, 1, 0, 0, 1), utc(2102, 7, 1, 0, 0, 0), utc(2104, 2, 29, 0, 0, 0) }) |t|
+        try testing.expectEqual(utc(2096, 3, 1, 0, 0, 0), (try leap.previousTransition(t)).?.at);
+    // February's last Sunday is its fourth but where February 29 is a Sunday: 2060, 2088, then 2128.
+    const sunday = try zoneOf("AAA0BBB,M2.5.0/0,M2.4.0/1");
+    try testing.expectEqual(utc(2088, 2, 22, 0, 0, 0), (try sunday.nextTransition(utc(2060, 2, 29, 0, 0, 0))).?.at);
+    for ([_]Timestamp{ utc(2088, 2, 29, 0, 0, 0), utc(2089, 1, 1, 0, 0, 0), utc(2110, 7, 1, 0, 0, 0) }) |t|
+        try testing.expectEqual(utc(2128, 2, 22, 0, 0, 0), (try sunday.nextTransition(t)).?.at);
+    for ([_]Timestamp{ utc(2110, 7, 1, 0, 0, 0), utc(2127, 12, 31, 0, 0, 0), utc(2128, 2, 22, 0, 0, 0) }) |t|
+        try testing.expectEqual(utc(2088, 2, 29, 0, 0, 0), (try sunday.previousTransition(t)).?.at);
+}
+
 test "POSIX strings: a rule answers at every second an i64 counts" {
     const rule = try posix.parse("EST5EDT,M3.2.0,M11.1.0");
     // 400 years, after which the calendar and its weekdays repeat.
@@ -323,7 +341,7 @@ const rule_examples = [_][]const u8{
     "EST5EDT,M3.2.0,M11.1.0",          "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", "IST-2IDT,M3.4.4/26,M10.5.0",
     "<-02>2<-01>,M3.5.0/-1,M10.5.0/0", "EST5EDT,0/0,J365/25",                  "AAA0BBB,J60/0,J61/0",
     "WET0WEST,M3.5.0/1,M10.5.0",       "<-03>3",                               "AAA-24:59:59BBB,M1.1.0/-167,M12.5.6/167",
-    "EST5EDT,J365/24,0/1",
+    "EST5EDT,J365/24,0/1",             "AAA0BBB,J60/0,59/1",                   "AAA0BBB,M2.5.0/0,M2.4.0/1",
 };
 
 fn anyRule(_: void, case: *shakedown.Case) !void {
@@ -333,6 +351,15 @@ fn anyRule(_: void, case: *shakedown.Case) !void {
     const seconds = shakedown.gen.intRange(case.source, i64, -300_000_000_000, 250_000_000_000);
     const t: Timestamp = .fromRaw(@as(i96, seconds) * std.time.ns_per_s);
     const offset = try z.offsetAt(t);
+    // Where no change is told, there is none.
+    if (try z.nextTransition(t) == null) {
+        const on = shakedown.gen.intRange(case.source, i64, seconds, 250_000_000_000);
+        try testing.expectEqual(offset, try z.offsetAt(.fromRaw(@as(i96, on) * std.time.ns_per_s)));
+    }
+    if (try z.previousTransition(t) == null) {
+        const back = shakedown.gen.intRange(case.source, i64, -300_000_000_001, seconds - 1);
+        try testing.expectEqual(try z.offsetAt(later(t, -1)), try z.offsetAt(.fromRaw(@as(i96, back) * std.time.ns_per_s)));
+    }
     if (try z.nextTransition(t)) |n| {
         try testing.expect(n.at.compare(t) == .gt);
         try testing.expectEqual(offset, try z.offsetAt(later(n.at, -1)));

@@ -138,6 +138,13 @@ pub const Rule = struct {
         }.less);
     }
 
+    /// The most years between two in which a rule changes its offset. Whether a year's start and end
+    /// meet hangs on the weekday it begins on and on whether it and its neighbour are leap years. The
+    /// rarest such year is a leap year that begins on one given weekday: every 28 years, or 40 where a
+    /// century that is no leap year lies between (February's last Sunday is its fourth but where
+    /// February 29 is one: 2088, then 2128).
+    const quiet_years = 40;
+
     /// The first instant after `seconds` at which the rule's offset changes, if it ever does and an
     /// `i64` counts it.
     pub fn next(r: *const Rule, seconds: i64) ?i64 {
@@ -145,22 +152,29 @@ pub const Rule = struct {
         if (d.local.offset.eql(r.std.offset)) return null;
         const here = @mod(seconds, cycle);
         const year = r.yearOf(here);
-        var events: Events = .{};
-        r.collect(&events, year - 2, year + 4);
-        // An event of a year past those collected lies after the start of the last one (a rule's
-        // time is within 167 hours and an offset within 26 of its day), so up to that start every
-        // event, and every event at the same instant, is known.
-        const known = calendar.daysFromCivilWide(year + 4, 1, 1) * 86_400;
-        var state = r.dstAt(here);
-        var i: usize = 0;
-        while (i < events.len) {
-            const when = events.items[i].at;
-            if (when >= known) break;
-            // Every event at one instant, the last deciding.
-            var after = state;
-            while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
-            if (when > here and after != state) return fromCycle(seconds, when);
-            if (when > here) state = after;
+        const state = r.dstAt(here);
+        // Four years at a time, each from where the ones before it are known to; a rule that never
+        // changes its offset is known not to once a year past the longest quiet is.
+        var after_this = here;
+        var first = year;
+        while (first <= year + quiet_years) : (first += 4) {
+            var events: Events = .{};
+            r.collect(&events, first - 2, first + 4);
+            // An event of a year past those collected lies after the start of the last one (a rule's
+            // time is within 167 hours and an offset within 26 of its day), so up to that start every
+            // event, and every event at the same instant, is known.
+            const known = calendar.daysFromCivilWide(first + 4, 1, 1) * 86_400;
+            var i: usize = 0;
+            while (i < events.len) {
+                const when = events.items[i].at;
+                if (when >= known) break;
+                // Every event at one instant, the last deciding.
+                var after = state;
+                while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
+                if (when <= after_this) continue;
+                if (after != state) return fromCycle(seconds, when);
+            }
+            after_this = known - 1;
         }
         return null;
     }
@@ -172,27 +186,35 @@ pub const Rule = struct {
         if (d.local.offset.eql(r.std.offset)) return null;
         const here = @mod(seconds, cycle);
         const year = r.yearOf(here);
-        var events: Events = .{};
-        r.collect(&events, year - 6, year + 1);
-        // An event of a year before those collected lies before the start of the second one (a
-        // rule's time is within 167 hours and an offset within 26 of its day), so from that start
-        // every event, and every event at the same instant, is known.
-        const known = calendar.daysFromCivilWide(year - 5, 1, 1) * 86_400;
-        var state = r.dstAt(known);
-        var found: ?i64 = null;
-        var i: usize = 0;
-        while (i < events.len) {
-            const when = events.items[i].at;
-            if (when >= here) break;
-            // Every event at one instant, the last deciding.
-            var after = state;
-            while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
-            if (when > known) {
-                if (after != state) found = when;
-                state = after;
+        // Six years at a time, back from where the ones after them are known from, as `next` goes on.
+        var before_this = here;
+        var last = year;
+        while (last >= year - quiet_years - 2) : (last -= 6) {
+            var events: Events = .{};
+            r.collect(&events, last - 6, last + 1);
+            // An event of a year before those collected lies before the start of the second one (a
+            // rule's time is within 167 hours and an offset within 26 of its day), so from that start
+            // every event, and every event at the same instant, is known.
+            const known = calendar.daysFromCivilWide(last - 5, 1, 1) * 86_400;
+            var state = r.dstAt(known);
+            var found: ?i64 = null;
+            var i: usize = 0;
+            while (i < events.len) {
+                const when = events.items[i].at;
+                if (when >= before_this) break;
+                // Every event at one instant, the last deciding.
+                var after = state;
+                while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
+                if (when > known) {
+                    if (after != state) found = when;
+                    state = after;
+                }
             }
+            if (found) |when| return fromCycle(seconds, when);
+            // a change at that very start is the earlier years' to tell
+            before_this = known + 1;
         }
-        return fromCycle(seconds, found orelse return null);
+        return null;
     }
 };
 

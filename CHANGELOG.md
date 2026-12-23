@@ -43,6 +43,9 @@ follow [Semantic Versioning](https://semver.org/).
   `ZoneNotFound`, as from the embedded data, and a zone has one entry in the cache.
 - `Database.refresh` follows a name's links again: a zone whose link reaches another file is replaced, and one whose
   link is gone, or leaves the directory, is dropped.
+- `TimeZone.nextTransition` and `previousTransition` find a POSIX rule's change however far it is: one whose start and
+  end meet in most years, as `J60/0,59/1` does but in a leap year, may go up to 40 years between changes, and had
+  none told past the fourth year on or the fifth back.
 - `Diagnostics.offset` is a byte of the whole text where the offset in a zone annotation is refused (`[+5x]`).
 
 ## [0.1.1] - 2026-12-20
