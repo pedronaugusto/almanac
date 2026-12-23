@@ -197,6 +197,41 @@ test "refresh: a changed file is a new zone, and the old one lives while held" {
     try testing.expectEqual(3600, try offsetAt(&fresh, 2024, 7, 1));
 }
 
+test "refresh: a name whose link reaches another file now, or none" {
+    var tree = try Tree.init();
+    defer tree.deinit();
+    const io = testing.io;
+    var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
+    defer db.deinit();
+    var old = try db.zone(io, "US/Eastern");
+    defer old.release();
+    try testing.expectEqual(Database.Refreshed{}, try db.refresh(io));
+    // The link's first target is left as it was.
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try tree.zones.symLink(io, "../Europe/Lisbon", "US/Eastern", .{});
+    try testing.expectEqual(Database.Refreshed{ .replaced = 1 }, try db.refresh(io));
+    var fresh = try db.zone(io, "US/Eastern");
+    defer fresh.release();
+    try testing.expectEqual(3600, try offsetAt(&fresh, 2024, 7, 1));
+    try testing.expectEqualStrings("US/Eastern", fresh.get().name().?);
+    try testing.expectEqual(-14400, try offsetAt(&old, 2024, 7, 1));
+    // A file of its own in the link's place.
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try tree.zones.writeFile(io, .{ .sub_path = "US/Eastern", .data = zoneinfo.America_New_York });
+    try testing.expectEqual(Database.Refreshed{ .replaced = 1 }, try db.refresh(io));
+    // A link out of the directory, which names no zone; then none at all.
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try tree.zones.symLink(io, "../../outside", "US/Eastern", .{});
+    try testing.expectEqual(Database.Refreshed{ .removed = 1 }, try db.refresh(io));
+    try testing.expectError(error.ZoneNotFound, db.zone(io, "US/Eastern"));
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try tree.zones.symLink(io, "../Europe/Lisbon", "US/Eastern", .{});
+    var again = try db.zone(io, "US/Eastern");
+    defer again.release();
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try testing.expectEqual(Database.Refreshed{ .removed = 1 }, try db.refresh(io));
+}
+
 test "every read's failure and cancel, and the cache left as it was" {
     var tree = try Tree.init();
     defer tree.deinit();

@@ -41,6 +41,8 @@ follow [Semantic Versioning](https://semver.org/).
   theirs is the same too.
 - `Database.zone` takes a zone's exact spelling on a file system that ignores case too: `europe/LISBON` is
   `ZoneNotFound`, as from the embedded data, and a zone has one entry in the cache.
+- `Database.refresh` follows a name's links again: a zone whose link reaches another file is replaced, and one whose
+  link is gone, or leaves the directory, is dropped.
 - `Diagnostics.offset` is a byte of the whole text where the offset in a zone annotation is refused (`[+5x]`).
 
 ## [0.1.1] - 2026-12-20

@@ -424,14 +424,15 @@ fn windowsLocal(db: *Database, io: Io) ZoneError!Zone {
 }
 
 pub const Refreshed = struct {
-    /// Zones whose files changed and were loaded again.
+    /// Zones whose files changed, or whose names reach another file now, loaded again.
     replaced: usize = 0,
-    /// Zones whose files are gone, dropped from the cache (their holders keep them).
+    /// Zones whose names reach no file now, dropped from the cache (their holders keep them).
     removed: usize = 0,
 };
 
-/// Re-reads the cached system zones whose files changed (by inode, size and modification time),
-/// each as a new zone with a new identity; handles to the old ones keep them until released.
+/// Re-reads the cached system zones whose files changed (by inode, size and modification time) or
+/// whose names reach another file now, their links followed again, each as a new zone with a new
+/// identity; handles to the old ones keep them until released.
 /// Nothing in use is freed. The cache is held for writing while files are checked.
 pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
     var out: Refreshed = .{};
@@ -443,23 +444,35 @@ pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
     defer gone.deinit(db.gpa);
     var it = cache.entries.iterator();
     while (it.next()) |e| {
-        const path = e.value_ptr.path orelse continue;
+        const old_path = e.value_ptr.path orelse continue;
         const old = e.value_ptr.stamp.?;
-        const stat = dir.statFile(io, path, .{}) catch |err| switch (err) {
-            error.FileNotFound, error.NotDir => {
-                try gone.append(db.gpa, e.key_ptr.*);
-                continue;
-            },
-            error.Canceled => return error.Canceled,
-            else => return error.ReadFailed,
+        var buffer: [512]u8 = undefined;
+        const reached: ?[]const u8 = resolvePath(io, dir, e.key_ptr.*, &buffer) catch |err| switch (err) {
+            // A link of it leaves the directory now: it names no zone.
+            error.ZoneNotFound => null,
+            else => return err,
         };
-        if (Stamp.of(stat).eql(old)) continue;
-        const fresh = try db.loadSystem(io, dir, e.key_ptr.*) orelse {
+        const path = reached orelse {
+            try gone.append(db.gpa, e.key_ptr.*);
+            continue;
+        };
+        if (std.mem.eql(u8, path, old_path)) {
+            const stat = dir.statFile(io, path, .{}) catch |err| switch (err) {
+                error.FileNotFound, error.NotDir => {
+                    try gone.append(db.gpa, e.key_ptr.*);
+                    continue;
+                },
+                error.Canceled => return error.Canceled,
+                else => return error.ReadFailed,
+            };
+            if (Stamp.of(stat).eql(old)) continue;
+        }
+        const fresh = try db.readZone(io, dir, path, e.key_ptr.*) orelse {
             try gone.append(db.gpa, e.key_ptr.*);
             continue;
         };
         e.value_ptr.zone.release();
-        db.gpa.free(path);
+        db.gpa.free(old_path);
         e.value_ptr.* = fresh;
         out.replaced += 1;
     }

@@ -175,8 +175,9 @@ data, which is consulted only where the system has no such zone.
 `local` takes the caller's `$TZ` (almanac reads no environment) as POSIX reads it: empty is UTC,
 `:name` or a zone name is that zone, anything else a POSIX TZ string. Unset, it is the zone the
 `localtime` link names (its target past `zoneinfo/`), or the file it reaches where that names none,
-or UTC where there is no `localtime`. `refresh` compares each cached system file's inode, size and
-modification time with what was loaded and loads the changed ones again as new zones.
+or UTC where there is no `localtime`. `refresh` follows each cached system name's links again, compares
+the file it reaches, by its path, inode, size and modification time, with what was loaded, and loads the
+changed ones again as new zones; a name that reaches no file is dropped.
 
 `Database` borrows its directories: it opens none. `System` is a `Database` over the machine's own, with what it
 opened: `open` takes the path given or the first there is of `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo` and
@@ -269,7 +270,7 @@ midnight is skipped, zoned arithmetic, differences, rounding and spans across ch
 property that the candidates and the `compatible` resolution agree with a brute-force search over every
 offset the zone uses. The database is checked on a temporary zoneinfo tree: names that climb out, names in another case, links
 inside and escaping it, a link loop, damaged and oversized files, the cache's handles, `$TZ`'s forms
-and the `localtime` link, a refresh that replaces and removes zones while the old ones are held, under
+and the `localtime` link, a refresh that replaces and removes zones while the old ones are held, a retargeted link's among them, under
 shakedown's quarantine allocator (where a use after free faults), and failures, a short read and a
 cancel of the reads under shakedown's FaultIo, after which the cache loads the zone as before. `System` is
 checked under FaultIo too: its opens and closes counted, on a failed `open` as well, a machine with no zone
