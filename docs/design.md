@@ -150,7 +150,8 @@ offset written beside the wall clock (`use`, `ignore`, `prefer`, `reject`, with 
 precision as an option). `Zoned` holds an instant, a borrowed zone and the offset in force, and is
 refused where its wall clock would leave the calendar. Its arithmetic, differences (the hour the default
 largest unit), rounding and `startOfDay` are Temporal's `ZonedDateTime`'s; differences in date units need
-the same zone (the same zone value, or the same IANA name).
+the same zone (the same zone value, the same IANA name, or two nameless zones whose rules are all the
+same, their offsets among them).
 
 ## The zone database
 

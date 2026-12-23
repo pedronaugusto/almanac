@@ -37,6 +37,8 @@ follow [Semantic Versioning](https://semver.org/).
   almanac's range resolves and lists its transitions.
 - `TimeZone.previousTransition` gives only instants at which the offset changed: none for daylight saving all year whose
   every start is at the instant of the next year's end (`EST5EDT,J365/24,0/1`).
+- `Zoned.eql`, and `until` and `since` in date units, take two nameless zones as one only where every local time type of
+  theirs is the same too.
 
 ## [0.1.1] - 2026-12-20
 

@@ -89,8 +89,10 @@ fn sameZone(a: *const TimeZone, b: *const TimeZone) bool {
         return std.mem.eql(u8, an, bn);
     }
     if (b.name() != null) return false;
+    if (a.types.len != b.types.len) return false;
+    for (a.types, b.types) |x, y| if (!std.meta.eql(x, y)) return false;
     return std.meta.eql(a.initial, b.initial) and std.meta.eql(a.footer, b.footer) and
-        std.mem.eql(i64, a.transitions, b.transitions) and std.mem.eql(u8, a.kinds, b.kinds) and a.types.len == b.types.len;
+        std.mem.eql(i64, a.transitions, b.transitions) and std.mem.eql(u8, a.kinds, b.kinds);
 }
 
 fn wallClockOf(context: *const anyopaque, at: Epoch) RangeError!arithmetic.IsoDateTime {

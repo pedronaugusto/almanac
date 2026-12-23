@@ -148,6 +148,22 @@ test "differences across a change of offset, and rounding them" {
     _ = try a.until(e, .{ .largest = .hour });
 }
 
+test "two nameless zones are one where every rule of theirs is the same" {
+    const zero = TimeZone.fixed(offset(0)).initial;
+    const one = TimeZone.fixed(offset(3600)).initial;
+    const two = TimeZone.fixed(offset(7200)).initial;
+    // UTC, then from 1970 an hour ahead, and two hours ahead.
+    const a: TimeZone = .{ .initial = zero, .transitions = &.{0}, .kinds = &.{1}, .types = &.{ zero, one } };
+    const same: TimeZone = .{ .initial = zero, .transitions = &.{0}, .kinds = &.{1}, .types = &.{ zero, one } };
+    const b: TimeZone = .{ .initial = zero, .transitions = &.{0}, .kinds = &.{1}, .types = &.{ zero, two } };
+    const start = try at(&a, dt(2024, 7, 1, 12, 0, 0));
+    const end = try at(&a, dt(2024, 7, 3, 12, 0, 0));
+    try testing.expect(start.eql(try Zoned.init(start.timestamp, &same)));
+    try expectSpan(.{ .days = 2 }, try start.until(try Zoned.init(end.timestamp, &same), .{ .largest = .day }));
+    try testing.expect(!start.eql(try Zoned.init(start.timestamp, &b)));
+    try testing.expectError(error.InvalidOptions, start.until(try Zoned.init(end.timestamp, &b), .{ .largest = .day }));
+}
+
 test "rounding a zoned value: by the day's own length, or by the wall clock" {
     var ny = try newYork();
     defer ny.free();
