@@ -113,6 +113,31 @@ test "POSIX strings: daylight saving all year, and no daylight saving" {
     try testing.expectEqual(null, try plain.nextTransition(utc(2024, 7, 1, 0, 0, 0)));
 }
 
+test "POSIX strings: a rule answers at every second an i64 counts" {
+    const rule = try posix.parse("EST5EDT,M3.2.0,M11.1.0");
+    // 400 years, after which the calendar and its weekdays repeat.
+    const cycle = 146_097 * 86_400;
+    const first = std.math.minInt(i64);
+    const last = std.math.maxInt(i64);
+    for ([_]i64{ first, first + 1, -(1 << 62), -cycle, 0, cycle, 1 << 62, last - 1, last }) |seconds| {
+        errdefer std.debug.print("at {d}\n", .{seconds});
+        const within = @mod(seconds, cycle);
+        try testing.expectEqual(rule.at(within).offset, rule.at(seconds).offset);
+        if (rule.next(seconds)) |n| {
+            try testing.expect(n > seconds);
+            try testing.expectEqual(rule.next(within).? - within, n - seconds);
+        }
+        if (rule.previous(seconds)) |p| {
+            try testing.expect(p < seconds);
+            try testing.expectEqual(within - rule.previous(within).?, seconds - p);
+        }
+    }
+    try testing.expectEqual(null, rule.next(last));
+    try testing.expectEqual(null, rule.previous(first));
+    try testing.expect(rule.next(first) != null);
+    try testing.expect(rule.previous(last) != null);
+}
+
 test "fixed offsets and UTC" {
     try expectInfo(&TimeZone.utc, utc(2024, 7, 1, 0, 0, 0), 0, false, "UTC");
     const india = TimeZone.fixed(try almanac.Offset.init(19800));
@@ -168,6 +193,38 @@ test "TZif: Lord Howe's half hour, and Apia's lost day" {
     try expectInfo(&samoa, utc(2200, 1, 1, 0, 0, 0), 46800, false, "+13");
     try testing.expectEqual(utc(2011, 12, 30, 10, 0, 0), (try samoa.nextTransition(utc(2011, 10, 1, 0, 0, 0))).?.at);
     try testing.expectEqual(null, try samoa.nextTransition(utc(2022, 1, 1, 0, 0, 0)));
+}
+
+/// A version 2 file of one type, New York's standard time, one transition to it at `at`, and New
+/// York's rule past that.
+fn lateTransitionFile(comptime at: i64) []const u8 {
+    const zeros: [15]u8 = @splat(0);
+    const when = comptime std.mem.toBytes(std.mem.nativeToBig(i64, at));
+    const file = "TZif2" ++ zeros ++
+        // isutcnt, isstdcnt, leapcnt, timecnt, typecnt, charcnt, and the version 1 block they give
+        [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 1 } ++ [_]u8{ 0, 0, 0, 1 } ++
+        [_]u8{ 0, 0, 0, 0, 0, 0 } ++ [_]u8{0} ++
+        "TZif2" ++ zeros ++
+        [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 0 } ++ [_]u8{ 0, 0, 0, 1 } ++ [_]u8{ 0, 0, 0, 1 } ++ [_]u8{ 0, 0, 0, 4 } ++
+        // the transition, its type, the type (-18000 seconds, not daylight saving, abbreviation at 0)
+        when ++ [_]u8{0} ++ [_]u8{ 0xff, 0xff, 0xb9, 0xb0, 0, 0 } ++ "EST\x00" ++ "\nEST5EDT,M3.2.0,M11.1.0\n";
+    return file;
+}
+
+test "TZif: a transition past almanac's range, and the rule past it" {
+    inline for (.{ 1 << 62, std.math.maxInt(i64) }) |at| {
+        var z = try TimeZone.fromTzif(testing.allocator, lateTransitionFile(at), null);
+        defer z.free();
+        const noon = utc(2026, 7, 1, 12, 0, 0);
+        try expectInfo(&z, noon, -18000, false, "EST");
+        try testing.expectEqual(null, try z.nextTransition(noon));
+        try testing.expectEqual(null, try z.previousTransition(noon));
+        const civil = try almanac.instant.toDateTime(noon, .utc);
+        try testing.expectEqual(1, z.candidates(civil).count);
+        const resolved = try almanac.Zoned.fromDateTime(civil, &z, .compatible);
+        try testing.expectEqual(utc(2026, 7, 1, 17, 0, 0), resolved.timestamp);
+        try testing.expectEqual(utc(2026, 7, 1, 5, 0, 0), (try resolved.startOfDay()).timestamp);
+    }
 }
 
 test "TZif: what the reader refuses" {

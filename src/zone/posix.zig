@@ -79,12 +79,24 @@ pub const Rule = struct {
     std: Local,
     dst: ?Dst = null,
 
+    /// The Gregorian calendar repeats, weekdays and all, every 400 years: 146,097 days. So does a
+    /// rule: its answer anywhere is its answer at the same place in the 400 years from 1970, which
+    /// is where each is worked out, and every second an `i64` counts has one.
+    const cycle = 146_097 * 86_400;
+
+    /// The second as far from `seconds` as `when` is from `seconds`' place in the cycle, or null
+    /// where an `i64` does not count that far.
+    fn fromCycle(seconds: i64, when: i64) ?i64 {
+        return std.math.add(i64, seconds, when - @mod(seconds, cycle)) catch null;
+    }
+
     /// The local time type in force at `seconds` since 1970 (UTC).
     pub fn at(r: *const Rule, seconds: i64) *const Local {
         const d = &(r.dst orelse return &r.std);
-        return if (r.dstAt(seconds)) &d.local else &r.std;
+        return if (r.dstAt(@mod(seconds, cycle))) &d.local else &r.std;
     }
 
+    /// Whether daylight saving is in force at `seconds`, a place in the cycle.
     fn dstAt(r: *const Rule, seconds: i64) bool {
         const year = r.yearOf(seconds);
         var events: Events = .{};
@@ -97,7 +109,7 @@ pub const Rule = struct {
         return state;
     }
 
-    /// The civil year, in standard time, of an instant.
+    /// The civil year, in standard time, of a place in the cycle.
     fn yearOf(r: *const Rule, seconds: i64) i64 {
         const days = @divFloor(seconds + r.std.offset.seconds.widen(i64), 86_400);
         return calendar.civilFromDays(@intCast(days)).year;
@@ -126,18 +138,20 @@ pub const Rule = struct {
         }.less);
     }
 
-    /// The first instant after `seconds` at which the rule's offset changes, if it ever does.
+    /// The first instant after `seconds` at which the rule's offset changes, if it ever does and an
+    /// `i64` counts it.
     pub fn next(r: *const Rule, seconds: i64) ?i64 {
         const d = r.dst orelse return null;
         if (d.local.offset.eql(r.std.offset)) return null;
-        const year = r.yearOf(seconds);
+        const here = @mod(seconds, cycle);
+        const year = r.yearOf(here);
         var events: Events = .{};
         r.collect(&events, year - 2, year + 4);
         // An event of a year past those collected lies after the start of the last one (a rule's
         // time is within 167 hours and an offset within 26 of its day), so up to that start every
         // event, and every event at the same instant, is known.
         const known = calendar.daysFromCivilWide(year + 4, 1, 1) * 86_400;
-        var state = r.dstAt(seconds);
+        var state = r.dstAt(here);
         var i: usize = 0;
         while (i < events.len) {
             const when = events.items[i].at;
@@ -145,17 +159,19 @@ pub const Rule = struct {
             // Every event at one instant, the last deciding.
             var after = state;
             while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
-            if (when > seconds and after != state) return when;
-            if (when > seconds) state = after;
+            if (when > here and after != state) return fromCycle(seconds, when);
+            if (when > here) state = after;
         }
         return null;
     }
 
-    /// The last instant before `seconds` at which the rule's offset changed, if it ever did.
+    /// The last instant before `seconds` at which the rule's offset changed, if it ever did and an
+    /// `i64` counts it.
     pub fn previous(r: *const Rule, seconds: i64) ?i64 {
         const d = r.dst orelse return null;
         if (d.local.offset.eql(r.std.offset)) return null;
-        const year = r.yearOf(seconds);
+        const here = @mod(seconds, cycle);
+        const year = r.yearOf(here);
         var events: Events = .{};
         r.collect(&events, year - 5, year + 1);
         // The first instant's events set the state; each later one that changes it is a transition.
@@ -164,7 +180,7 @@ pub const Rule = struct {
         var i: usize = 0;
         while (i < events.len) {
             const when = events.items[i].at;
-            if (when >= seconds) break;
+            if (when >= here) break;
             var after = false;
             while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
             if (state) |before| {
@@ -172,7 +188,7 @@ pub const Rule = struct {
             }
             state = after;
         }
-        return found;
+        return fromCycle(seconds, found orelse return null);
     }
 };
 

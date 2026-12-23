@@ -126,7 +126,9 @@ refused rather than given an implementation's default. A rule is evaluated in cl
 transitions of the years around an instant are computed and sorted, an end before a start at the same
 instant, so daylight saving all year (an end and the next start at once) stays in force. The next and
 previous changes are searched over several years and reported only where every event at that instant
-is known.
+is known. The calendar repeats every 400 years, weekdays too, so an instant is first taken to its place
+in the 400 years from 1970, and a rule answers at every second an `i64` counts: a table's last
+transition, and an instant a span reaches, may lie far outside the calendar.
 
 **TZif files** (RFC 8536, versions 1 to 4) are untrusted bytes: each block's length is computed from
 its counts and checked against what the file still holds before anything is allocated; transitions

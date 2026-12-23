@@ -32,6 +32,9 @@ follow [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - `Time.fromText` writes the diagnostics only where it refuses the text.
+- A POSIX rule answers at every second an `i64` counts: a span measured from a zoned value past the calendar is
+  `OutOfRange` in a zone with daylight saving as in one without, and a zone file whose last transition is past
+  almanac's range resolves and lists its transitions.
 
 ## [0.1.1] - 2026-12-20
 

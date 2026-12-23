@@ -180,6 +180,21 @@ test "spans measured from a zoned value" {
     try testing.expectEqual(.gt, try Span.compare(span(.{ .days = 1 }), span(.{ .hours = 24 }), (try at(&ny, dt(2024, 11, 2, 12, 0, 0))).relativeTo()));
 }
 
+test "a span measured from a zoned value past the calendar is out of range" {
+    var ny = try newYork();
+    defer ny.free();
+    const rule = try TimeZone.posix("EST5EDT,M3.2.0,M11.1.0");
+    for ([_]*const TimeZone{ &ny, &rule }) |zone| {
+        const rel = (try at(zone, dt(2024, 3, 9, 12, 0, 0))).relativeTo();
+        for ([_]i64{ 100_000_000_000, 400_000_000, -400_000_000, -100_000_000_000 }) |hours| {
+            errdefer std.debug.print("{d} hours\n", .{hours});
+            const s = span(.{ .hours = hours });
+            try testing.expectError(error.OutOfRange, s.total(.day, rel));
+            try testing.expectError(error.OutOfRange, s.round(.{ .largest = .day, .relative_to = rel }));
+        }
+    }
+}
+
 /// Every offset the zone ever uses.
 fn offsetsOf(zone: *const TimeZone, out: *std.ArrayList(i32)) !void {
     try out.append(testing.allocator, zone.initial.offset.seconds.raw());
