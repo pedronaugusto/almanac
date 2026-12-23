@@ -108,6 +108,13 @@ test "POSIX strings: daylight saving all year, and no daylight saving" {
         try expectInfo(&always, t, -14400, true, "EDT");
     try testing.expectEqual(null, try always.nextTransition(utc(2024, 1, 1, 0, 0, 0)));
     try testing.expectEqual(null, try always.previousTransition(utc(2024, 1, 1, 0, 0, 0)));
+    // Each year's start at the instant of the next year's end.
+    const onward = try zoneOf("EST5EDT,J365/24,0/1");
+    for ([_]Timestamp{ utc(2020, 1, 1, 5, 0, 0), utc(2024, 1, 1, 5, 0, 0), utc(2024, 6, 1, 0, 0, 0) }) |t| {
+        try expectInfo(&onward, t, -14400, true, "EDT");
+        try testing.expectEqual(null, try onward.previousTransition(t));
+        try testing.expectEqual(null, try onward.nextTransition(t));
+    }
     const plain = try zoneOf("<-03>3");
     try expectInfo(&plain, utc(2024, 7, 1, 0, 0, 0), -10800, false, "-03");
     try testing.expectEqual(null, try plain.nextTransition(utc(2024, 7, 1, 0, 0, 0)));
@@ -316,6 +323,7 @@ const rule_examples = [_][]const u8{
     "EST5EDT,M3.2.0,M11.1.0",          "<+1030>-10:30<+11>-11,M10.1.0,M4.1.0", "IST-2IDT,M3.4.4/26,M10.5.0",
     "<-02>2<-01>,M3.5.0/-1,M10.5.0/0", "EST5EDT,0/0,J365/25",                  "AAA0BBB,J60/0,J61/0",
     "WET0WEST,M3.5.0/1,M10.5.0",       "<-03>3",                               "AAA-24:59:59BBB,M1.1.0/-167,M12.5.6/167",
+    "EST5EDT,J365/24,0/1",
 };
 
 fn anyRule(_: void, case: *shakedown.Case) !void {
@@ -333,6 +341,7 @@ fn anyRule(_: void, case: *shakedown.Case) !void {
     if (try z.previousTransition(t)) |p| {
         try testing.expect(p.at.compare(t) == .lt);
         try testing.expectEqual(try z.offsetAt(later(t, -1)), try z.offsetAt(p.at));
+        try testing.expect((try z.offsetAt(later(p.at, -1))).seconds.compare(p.info.offset.seconds) != .eq);
     }
 }
 

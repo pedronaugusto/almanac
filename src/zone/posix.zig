@@ -173,20 +173,24 @@ pub const Rule = struct {
         const here = @mod(seconds, cycle);
         const year = r.yearOf(here);
         var events: Events = .{};
-        r.collect(&events, year - 5, year + 1);
-        // The first instant's events set the state; each later one that changes it is a transition.
-        var state: ?bool = null;
+        r.collect(&events, year - 6, year + 1);
+        // An event of a year before those collected lies before the start of the second one (a
+        // rule's time is within 167 hours and an offset within 26 of its day), so from that start
+        // every event, and every event at the same instant, is known.
+        const known = calendar.daysFromCivilWide(year - 5, 1, 1) * 86_400;
+        var state = r.dstAt(known);
         var found: ?i64 = null;
         var i: usize = 0;
         while (i < events.len) {
             const when = events.items[i].at;
             if (when >= here) break;
-            var after = false;
+            // Every event at one instant, the last deciding.
+            var after = state;
             while (i < events.len and events.items[i].at == when) : (i += 1) after = events.items[i].dst;
-            if (state) |before| {
-                if (after != before) found = when;
+            if (when > known) {
+                if (after != state) found = when;
+                state = after;
             }
-            state = after;
         }
         return fromCycle(seconds, found orelse return null);
     }

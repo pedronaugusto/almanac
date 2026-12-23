@@ -35,6 +35,8 @@ follow [Semantic Versioning](https://semver.org/).
 - A POSIX rule answers at every second an `i64` counts: a span measured from a zoned value past the calendar is
   `OutOfRange` in a zone with daylight saving as in one without, and a zone file whose last transition is past
   almanac's range resolves and lists its transitions.
+- `TimeZone.previousTransition` gives only instants at which the offset changed: none for daylight saving all year whose
+  every start is at the instant of the next year's end (`EST5EDT,J365/24,0/1`).
 
 ## [0.1.1] - 2026-12-20
 
