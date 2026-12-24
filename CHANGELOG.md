@@ -47,6 +47,9 @@ follow [Semantic Versioning](https://semver.org/).
   end meet in most years, as `J60/0,59/1` does but in a leap year, may go up to 40 years between changes, and had
   none told past the fourth year on or the fifth back.
 - `Diagnostics.offset` is a byte of the whole text where the offset in a zone annotation is refused (`[+5x]`).
+- `Zoned.round` to the day gives a day boundary around the value where the zone, past midnight, goes back to the date
+  before (St. John's until 2010): the start of the value's own date, or the midnight after it, where it gave the next
+  date's start for the first and 23:00 for the second.
 
 ## [0.1.1] - 2026-12-20
 

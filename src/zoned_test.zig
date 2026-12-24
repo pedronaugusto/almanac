@@ -184,6 +184,38 @@ test "rounding a zoned value: by the day's own length, or by the wall clock" {
     try expectSpan(.{ .hours = 25 }, try (try at(&ny, dt(2024, 11, 3, 12, 0, 0))).hoursInDay());
 }
 
+test "rounding to the day where the zone, past midnight, goes back to the date before" {
+    // St. John's fell back at 00:01 in 2006, to 23:01 on October 28; Casey at 02:00 on March 5 in
+    // 2010, to 23:00 on the 4th.
+    const Row = struct { zone: []const u8, value: DateTime, at_utc: DateTime, start: DateTime, start_offset: i32, end: DateTime, end_offset: i32 };
+    const rows = [_]Row{
+        // The first 23:30 and the second, and the 29th's first half minute.
+        .{ .zone = "America/St_Johns", .value = dt(2006, 10, 28, 23, 30, 0), .at_utc = dt(2006, 10, 29, 2, 0, 0), .start = dt(2006, 10, 28, 0, 0, 0), .start_offset = -9000, .end = dt(2006, 10, 29, 0, 0, 0), .end_offset = -9000 },
+        .{ .zone = "America/St_Johns", .value = dt(2006, 10, 28, 23, 30, 0), .at_utc = dt(2006, 10, 29, 3, 0, 0), .start = dt(2006, 10, 28, 0, 0, 0), .start_offset = -9000, .end = dt(2006, 10, 29, 0, 0, 0), .end_offset = -12600 },
+        .{ .zone = "America/St_Johns", .value = dt(2006, 10, 29, 0, 0, 30), .at_utc = dt(2006, 10, 29, 2, 30, 30), .start = dt(2006, 10, 29, 0, 0, 0), .start_offset = -9000, .end = dt(2006, 10, 30, 0, 0, 0), .end_offset = -12600 },
+        .{ .zone = "Antarctica/Casey", .value = dt(2010, 3, 4, 23, 30, 0), .at_utc = dt(2010, 3, 4, 15, 30, 0), .start = dt(2010, 3, 4, 0, 0, 0), .start_offset = 39600, .end = dt(2010, 3, 5, 0, 0, 0), .end_offset = 28800 },
+    };
+    for (rows, 0..) |row, i| {
+        errdefer std.debug.print("row {d}\n", .{i});
+        var zone = try TimeZone.fromTzif(testing.allocator, almanac.tzdb.find(row.zone).?, row.zone);
+        defer zone.free();
+        const z = try Zoned.init(try almanac.instant.fromDateTime(row.at_utc, .utc), &zone);
+        try testing.expect(z.dateTime().eql(row.value));
+        for ([_]almanac.RoundingMode{ .trunc, .floor }) |mode| {
+            const down = try z.round(.{ .smallest = .day, .mode = mode });
+            try testing.expect(down.dateTime().eql(row.start));
+            try testing.expectEqual(offset(row.start_offset), down.offset);
+            try testing.expect(down.order(z) != .gt);
+        }
+        for ([_]almanac.RoundingMode{ .ceil, .expand }) |mode| {
+            const up = try z.round(.{ .smallest = .day, .mode = mode });
+            try testing.expect(up.dateTime().eql(row.end));
+            try testing.expectEqual(offset(row.end_offset), up.offset);
+            try testing.expect(up.order(z) == .gt);
+        }
+    }
+}
+
 test "spans measured from a zoned value" {
     var ny = try newYork();
     defer ny.free();

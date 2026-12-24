@@ -170,8 +170,10 @@ pub const Round = struct {
 };
 
 /// Temporal's `ZonedDateTime.prototype.round`: to the day by the day's own length in the zone
-/// (from its start to the next day's), or a time unit by the wall clock, resolved again keeping
-/// the offset where it still applies.
+/// (from its start to where it ends after the value), or a time unit by the wall clock, resolved
+/// again keeping the offset where it still applies. Rounded to the day, a value is the start of its
+/// own date or the next midnight after it, also where the zone, past midnight, went back to the
+/// date before.
 pub fn round(z: Zoned, options: Round) DifferenceError!Zoned {
     if (arithmetic.isCalendar(options.smallest)) return error.InvalidOptions;
     if (options.smallest == .day) {
@@ -181,8 +183,10 @@ pub fn round(z: Zoned, options: Round) DifferenceError!Zoned {
     const dt = z.dateTime();
     if (options.smallest == .day) {
         const start = try resolve.startOfDay(z.zone, dt.date);
-        const next = Date.fromDays(dt.date.days() + 1) catch return error.OutOfRange;
-        const end = try resolve.startOfDay(z.zone, next);
+        const end = try z.endOfDay(dt.date);
+        // A zone's file may skip a date and go back to it later: the value then precedes the
+        // date's first midnight, and has no day to round in. No real zone's does.
+        if (start.compare(z.epoch()) == .gt) return error.OutOfRange;
         const into_day = start.durationTo(z.epoch()) catch return error.OutOfRange;
         const day_length = start.durationTo(end) catch return error.OutOfRange;
         const rounded = try rounding.toIncrementAsIfPositiveNs(into_day, day_length, options.mode);
@@ -200,6 +204,19 @@ pub fn round(z: Zoned, options: Round) DifferenceError!Zoned {
         error.Skipped, error.Ambiguous, error.OffsetConflict => unreachable,
     };
     return fromNanoseconds(ns, z.zone);
+}
+
+/// Where the value's day, `date`, ends after the value: the first instant of the next date. Where
+/// the zone had reached that date and went back over midnight to the value's own, the value is past
+/// the next date's first midnight, and its day ends at the one that comes after it.
+fn endOfDay(z: Zoned, date: Date) RangeError!Epoch {
+    const next = Date.fromDays(date.days() + 1) catch return error.OutOfRange;
+    const first = try resolve.startOfDay(z.zone, next);
+    if (first.compare(z.epoch()) == .gt) return first;
+    const midnights = z.zone.candidatesAt(resolve.wallClock(.{ .date = next }));
+    for (midnights.slice()) |midnight| if (midnight.compare(z.epoch()) == .gt) return resolve.checked(midnight);
+    // The zone goes back over midnight and then skips it: no real zone's file says so.
+    return error.OutOfRange;
 }
 
 /// The first instant of the value's date in its zone (midnight, or where the zone skips midnight,
