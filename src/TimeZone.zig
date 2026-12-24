@@ -57,7 +57,8 @@ pub const Cursor = struct {
     index: usize = 0,
 };
 
-pub const utc: TimeZone = .{ .initial = Local.init(.utc, false, "UTC") catch aegis.assert.never("UTC's abbreviation fits") };
+/// UTC under its IANA name, as a zone of that name from a file or the embedded data is.
+pub const utc: TimeZone = .{ .zone_name = "UTC", .initial = Local.init(.utc, false, "UTC") catch aegis.assert.never("UTC's abbreviation fits") };
 
 /// A zone of one offset for all time, abbreviated as RFC 9557 writes it (`+05:30`, `-00:00:30`).
 pub fn fixed(offset: Offset) TimeZone {
@@ -96,7 +97,8 @@ pub fn fromTzif(gpa: Allocator, bytes: []const u8, iana_name: ?[]const u8) TzifE
     };
 }
 
-/// Returns a file's tables to the allocator they came from; a no-op for any other zone.
+/// Returns a file's tables and name to the allocator they came from; a no-op for any other zone,
+/// whose name, UTC's, is static.
 pub fn free(zone: *TimeZone) void {
     const gpa = zone.gpa orelse return;
     gpa.free(zone.transitions);

@@ -139,6 +139,28 @@ test "names: one whose link leaves the directory is the embedded data's, and UTC
     try testing.expectEqual(.embedded, embedded.source());
 }
 
+test "the built-in UTC is the zone of that name: written so, and one zone with UTC from any source" {
+    const io = testing.io;
+    var none = Database.init(testing.allocator, .{});
+    defer none.deinit();
+    var z = try none.zone(io, "UTC");
+    defer z.release();
+    try testing.expectEqual(.builtin, z.source());
+    try testing.expectEqualStrings("UTC", z.get().name().?);
+    var parsed = try almanac.text.parseZoned(&none, io, "2024-07-01T12:00:00Z[UTC]", .{});
+    defer parsed.release();
+    var buffer: [almanac.Zoned.max_text_len]u8 = undefined;
+    try testing.expectEqualStrings("2024-07-01T12:00:00+00:00[UTC]", try std.mem.print(&buffer, "{f}", .{parsed.zoned}));
+    var embedded = Database.init(testing.allocator, .{ .embedded = tzdb });
+    defer embedded.deinit();
+    var bundled = try embedded.zone(io, "UTC");
+    defer bundled.release();
+    try testing.expectEqual(.embedded, bundled.source());
+    const later = try almanac.Zoned.init(try almanac.instant.fromDateTime(.{ .date = try almanac.Date.init(2024, 7, 3) }, .utc), bundled.get());
+    const from = try almanac.Zoned.init(try almanac.instant.fromDateTime(.{ .date = try almanac.Date.init(2024, 7, 1) }, .utc), z.get());
+    try testing.expect((try from.until(later, .{ .largest = .day })).eql(try almanac.Span.fromSigned(.{ .days = 2 })));
+}
+
 test "names: a zone's own spelling and no other, whatever the file system makes of case" {
     var tree = try Tree.init();
     defer tree.deinit();

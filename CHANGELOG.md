@@ -52,6 +52,8 @@ follow [Semantic Versioning](https://semver.org/).
   date's start for the first and 23:00 for the second.
 - `Database.zone` asks the embedded data, and gives the built-in UTC, for a name whose link leaves the `zoneinfo`
   directory (a tree of absolute links into a store): such a link was `ZoneNotFound` whatever the other sources had.
+- `TimeZone.utc`, and the built-in UTC a `Database` gives, has the name `UTC`: a value read from `[UTC]` is written
+  `[UTC]` with no zone files too, where it became `[+00:00]`, and is in one zone with UTC from any other source.
 
 ## [0.1.1] - 2026-12-20
 
