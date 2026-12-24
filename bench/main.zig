@@ -24,19 +24,19 @@ const Bench = struct {
     sink: i128 = 0,
 
     fn fromDays(_: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |i| std.mem.doNotOptimizeAway((try almanac.Date.fromDays(@intCast(spread(i, 2_000_000)))).day);
+        for (0..@intCast(units)) |i| std.mem.doNotOptimizeAway((try almanac.Date.fromDays(@intCast(spread(i, 2_000_000)))).day);
     }
 
     fn toDays(b: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |i| b.sink +%= (try almanac.Date.init(@intCast(1900 + i % 200), @intCast(1 + i % 12), @intCast(1 + i % 28))).days();
+        for (0..@intCast(units)) |i| b.sink +%= (try almanac.Date.init(@intCast(1900 + i % 200), @intCast(1 + i % 12), @intCast(1 + i % 28))).days();
     }
 
     fn parseRfc3339(_: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |_| std.mem.doNotOptimizeAway(try almanac.text.parseTimestamp("2026-10-31T09:00:00.123456789+01:00", .{}));
+        for (0..@intCast(units)) |_| std.mem.doNotOptimizeAway(try almanac.text.parseTimestamp("2026-10-31T09:00:00.123456789+01:00", .{}));
     }
 
     fn formatRfc3339(b: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |i| {
+        for (0..@intCast(units)) |i| {
             var buffer: [almanac.text.timestamp_len]u8 = undefined;
             var w: std.Io.Writer = .fixed(&buffer);
             try almanac.text.writeTimestamp(&w, almanac.Timestamp.fromRaw(@as(i96, spread(i, 1_000_000)) * 1_000_000_007), null);
@@ -46,7 +46,7 @@ const Bench = struct {
 
     /// The zone is in the database's cache, as it is from a program's second reading on.
     fn parseRfc9557(b: *Bench, units: u64) WorkloadError!void {
-        for (0..units) |_| {
+        for (0..@intCast(units)) |_| {
             var p = try almanac.text.parseZoned(&b.db, b.io, "2026-10-31T09:00:00+00:00[Europe/Lisbon]", .{});
             defer p.release();
             std.mem.doNotOptimizeAway(p.zoned.timestamp);
@@ -55,12 +55,12 @@ const Bench = struct {
 
     fn addMonths(b: *Bench, units: u64) WorkloadError!void {
         const d = try almanac.Date.init(2024, 1, 31);
-        for (0..units) |i| b.sink +%= (try d.add(try almanac.Span.fromSigned(.{ .months = @intCast(i % 120) }), .constrain)).days();
+        for (0..@intCast(units)) |i| b.sink +%= (try d.add(try almanac.Span.fromSigned(.{ .months = @intCast(i % 120) }), .constrain)).days();
     }
 
     fn untilDays(b: *Bench, units: u64) WorkloadError!void {
         const from = try almanac.Date.init(2000, 2, 29);
-        for (0..units) |i| b.sink +%= (try from.until(try almanac.Date.fromDays(@intCast(spread(i, 40_000))), .{ .largest = .year })).get(.day);
+        for (0..@intCast(units)) |i| b.sink +%= (try from.until(try almanac.Date.fromDays(@intCast(spread(i, 40_000))), .{ .largest = .year })).get(.day);
     }
 
     fn zoneTeardown(b: *Bench) WorkloadError!void {
@@ -90,7 +90,7 @@ fn InZone(comptime name: []const u8) type {
 
         /// An instant on the hour, over the 114 years from 1970.
         fn fromTimestamp(b: *Bench, units: u64) WorkloadError!void {
-            for (0..units) |i| {
+            for (0..@intCast(units)) |i| {
                 const t = almanac.Timestamp.fromRaw(@as(i96, spread(i, 1_000_000)) * std.time.ns_per_hour);
                 std.mem.doNotOptimizeAway((try almanac.Zoned.init(t, b.zone.get())).dateTime().time.hour);
             }
@@ -98,14 +98,14 @@ fn InZone(comptime name: []const u8) type {
 
         /// A wall clock at half past, over the 54 years from 1970.
         fn fromDateTime(b: *Bench, units: u64) WorkloadError!void {
-            for (0..units) |i| {
+            for (0..@intCast(units)) |i| {
                 const dt: almanac.DateTime = .{ .date = try almanac.Date.fromDays(@intCast(spread(i, 20_000))), .time = try almanac.Time.init(@intCast(i % 24), 30, 0, 0) };
                 std.mem.doNotOptimizeAway((try almanac.Zoned.fromDateTime(dt, b.zone.get(), .compatible)).timestamp);
             }
         }
 
         fn load(b: *Bench, units: u64) WorkloadError!void {
-            for (0..units) |_| {
+            for (0..@intCast(units)) |_| {
                 var loaded = try almanac.TimeZone.fromTzif(b.gpa, almanac.tzdb.find(name) orelse return error.ZoneNotFound, name);
                 defer loaded.free();
                 b.sink +%= loaded.transitions.len;
