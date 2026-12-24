@@ -52,7 +52,8 @@ const Reader = struct {
     at: usize = 0,
 
     fn take(r: *Reader, n: usize) ?[]const u8 {
-        if (n > r.blob.len - r.at) return null;
+        // `at` starts past the magic and version, which a blob may be too short to hold.
+        if (n > r.blob.len -| r.at) return null;
         defer r.at += n;
         return r.blob[r.at..][0..n];
     }

@@ -104,6 +104,25 @@ test "names: read beneath the directory, links followed while they stay beneath 
     try testing.expectEqualStrings("2026f", tzdb.version());
 }
 
+test "embedded data a caller gives is read as any zone's file is: a damaged entry is Corrupt, a cut one names nothing" {
+    const io = testing.io;
+    // One name, one file: the layout `tools/generate.zig` writes.
+    const blob = "ATZB\x01" ++ "\x01x" ++ "\x00\x00\x00\x01" ++ "\x08Bad/Zone" ++ "\x00\x00\x00\x00" ++
+        "\x00\x00\x00\x01" ++ "\x00\x00\x00\x16" ++ "TZif2 but nothing more";
+    const damaged: almanac.Embedded = .{ .blob = blob };
+    try testing.expectEqualStrings("x", damaged.version());
+    try testing.expectEqual(1, damaged.count());
+    var db = Database.init(testing.allocator, .{ .embedded = &damaged });
+    defer db.deinit();
+    try testing.expectError(error.Corrupt, db.zone(io, "Bad/Zone"));
+    for (0..blob.len) |len| {
+        const cut: almanac.Embedded = .{ .blob = blob[0..len] };
+        _ = cut.version();
+        _ = cut.count();
+        try testing.expectEqual(null, cut.find("Bad/Zone"));
+    }
+}
+
 test "names: one whose link leaves the directory is the embedded data's, and UTC the built-in one where nothing else has it" {
     var tree = try Tree.init();
     defer tree.deinit();

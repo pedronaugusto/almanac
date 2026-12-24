@@ -179,7 +179,8 @@ where the file system finds a component with a letter's case changed, the direct
 whether the component is spelled so, and a zone has one name, one cache entry and one answer on every
 file system, as in the embedded data. A file over `max_zone_bytes`
 is `TooLarge` before it is read; a damaged one is `Corrupt`, never a silent fallback to the embedded
-data, which is consulted only where the system has no such zone.
+data, which is consulted only where the system has no such zone. Embedded data is read by the same checks: a caller
+may give its own, and a damaged entry in it is `Corrupt` too.
 
 `local` takes the caller's `$TZ` (almanac reads no environment) as POSIX reads it: empty is UTC,
 `:name` or a zone name is that zone, anything else a POSIX TZ string. Unset, it is the zone the

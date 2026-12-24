@@ -56,6 +56,9 @@ follow [Semantic Versioning](https://semver.org/).
   directory (a tree of absolute links into a store): such a link was `ZoneNotFound` whatever the other sources had.
 - `TimeZone.utc`, and the built-in UTC a `Database` gives, has the name `UTC`: a value read from `[UTC]` is written
   `[UTC]` with no zone files too, where it became `[+00:00]`, and is in one zone with UTC from any other source.
+- `Database.zone` checks a zone of the embedded data as it does a file: a damaged entry of an `Embedded` the caller made
+  is `Corrupt`, or `LeapSeconds`, where it was undefined behaviour in `ReleaseFast`; and an `Embedded` too short to hold
+  its header has no zones.
 
 ## [0.1.1] - 2026-12-20
 

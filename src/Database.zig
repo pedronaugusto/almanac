@@ -17,7 +17,7 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
 /// `ZoneNotFound`: no source has the zone (a name that climbs out of the zoneinfo directory names
-/// none). `Corrupt`: its file is no TZif file. `LeapSeconds`: its file counts leap seconds (a
+/// none). `Corrupt`: its file, or its entry in the embedded data, is no TZif file. `LeapSeconds`: its file counts leap seconds (a
 /// `right/` zone). `TooLarge`: its file is over `max_zone_bytes`. `Canceled`: the caller's `Io`
 /// canceled a read. `ReadFailed`: the system refused a read.
 pub const ZoneError = error{ ZoneNotFound, Corrupt, LeapSeconds, TooLarge, Canceled, ReadFailed, OutOfMemory };
@@ -200,11 +200,7 @@ fn load(db: *Database, io: Io, name: []const u8) ZoneError!Entry {
         if (try db.loadSystem(io, dir.get(), name)) |e| return e;
     }
     if (db.options.embedded) |data| if (data.find(name)) |bytes| {
-        var value = TimeZone.fromTzif(db.gpa, bytes, name) catch |err| return switch (err) {
-            // The embedded data is almanac's own, checked when it was generated.
-            error.Corrupt, error.LeapSeconds => unreachable,
-            error.OutOfMemory => error.OutOfMemory,
-        };
+        var value = try TimeZone.fromTzif(db.gpa, bytes, name);
         errdefer value.free();
         return .{ .zone = .{ .shared = try .createFrom(db.gpa, &value), .from = .embedded } };
     };
