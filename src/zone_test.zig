@@ -354,11 +354,11 @@ fn anyRule(_: void, case: *shakedown.Case) !void {
     // Where no change is told, there is none.
     if (try z.nextTransition(t) == null) {
         const on = shakedown.gen.intRange(case.source, i64, seconds, 250_000_000_000);
-        try testing.expectEqual(offset, try z.offsetAt(.fromRaw(@as(i96, on) * std.time.ns_per_s)));
+        try testing.expectEqual(offset, try z.offsetAt(Timestamp.fromRaw(@as(i96, on) * std.time.ns_per_s)));
     }
     if (try z.previousTransition(t) == null) {
         const back = shakedown.gen.intRange(case.source, i64, -300_000_000_001, seconds - 1);
-        try testing.expectEqual(try z.offsetAt(later(t, -1)), try z.offsetAt(.fromRaw(@as(i96, back) * std.time.ns_per_s)));
+        try testing.expectEqual(try z.offsetAt(later(t, -1)), try z.offsetAt(Timestamp.fromRaw(@as(i96, back) * std.time.ns_per_s)));
     }
     if (try z.nextTransition(t)) |n| {
         try testing.expect(n.at.compare(t) == .gt);
