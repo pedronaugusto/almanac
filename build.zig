@@ -111,7 +111,6 @@ pub fn dev(b: *std.Build, tools: type) void {
         }
     }
     b.getInstallStep().dependOn(&tests.step);
-    // The release tier runs every property under Zig's fuzzer, and the suite with safety on.
     // The README's example, run with the tests.
     const example = b.addExecutable(.{
         .name = "usage",
@@ -123,6 +122,8 @@ pub fn dev(b: *std.Build, tools: type) void {
     check.dependOn(&example.step);
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
+        // The nightly run puts every property under Zig's fuzzer, and the suite under
+        // ThreadSanitizer.
         .hardened = .{ .fuzz_step = "test", .tsan_step = "test" },
         // `bay bench` times the rows in ReleaseFast, by hand; `bay test` runs each once.
         .bench = .{

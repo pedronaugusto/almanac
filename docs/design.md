@@ -23,8 +23,10 @@ Out, by decision:
 - HTTP dates, ASN.1 times and git's date grammar: each is its protocol's grammar and stays with it.
 - Monotonic time and timers: `std.Io`'s clocks and aegis's instants.
 
-Everything but `Database` and `System` is pure: no allocation, no `Io`, bounded work. There is no global database
-and no lazy global: a program that wants one zone for its life loads it once and keeps the handle.
+Everything but the zone database (`Database`, `System`, and `text.parseZoned`, which asks one for its zone) is
+bounded work with no allocation and no `Io`, but for two functions: `TimeZone.fromTzif` copies a file's tables into the
+allocator it is given, which `free` returns them to, and `now` reads the real clock through the caller's `Io`. There is
+no global database and no lazy global: a program that wants one zone for its life loads it once and keeps the handle.
 Nothing recurses; the zic compiler in `tools/` is not shipped.
 
 ## Layers
@@ -292,7 +294,7 @@ tests, and every zone of a zoneinfo directory in a trial (`-Dzic-out=<dir>`, run
 Against the system's zoneinfo of the same release (2026f) all 598 zones agree; against zic 2022g's
 compilation of 2026f, 595 do, the other three (America/Ojinaga in 2022, Asia/Gaza and Asia/Hebron in
 2073) being where that older zic differs from 2026f's own compiled files, which almanac matches. The Windows table is checked by regeneration, its order, and every name it gives
-being a zone of the embedded data; the Windows code is compiled for Windows targets. Text is checked on
+being a zone of the embedded data; on Windows the tests ask the machine for its local zone. Text is checked on
 Temporal's forms and refusals, zoned text through the embedded database, writing and reading back (each
 type's `parse`, `format` and `max_text_len` at its widest values, and a property over random values), the
 strict checks against JSON-Schema-Test-Suite's `date-time`, `date`, `time` and `duration` cases (release

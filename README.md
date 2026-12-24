@@ -6,9 +6,16 @@ Temporal's semantics: an explicit policy at every ambiguous point, and no hidden
 
 ## Status
 
-0.1.0 is the first release. Everything the design names is built: the calendar, civil arithmetic and spans, instants, time zones
-(TZif files, POSIX TZ strings), the zone database over the system's files and an embedded copy of the IANA database,
-Windows' zone mapping, zoned times, and text (RFC 3339, RFC 9557, ISO 8601 durations, the strict RFC 3339 checks). [The design](docs/design.md) says what is built.
+Everything the design names is built: the calendar, civil arithmetic and spans, instants, time zones (TZif files,
+POSIX TZ strings), the zone database over the system's files and an embedded copy of the IANA database, Windows' zone
+mapping, zoned times, and text (RFC 3339, RFC 9557, ISO 8601 durations, the strict RFC 3339 checks).
+[The design](docs/design.md) says what is built.
+
+## Install
+
+Requires Zig 0.17.0. Fetch with `zig fetch --save git+https://github.com/pedronaugusto/almanac`, then obtain the
+`almanac` module through `b.dependency` and add it to your module's imports. It depends on
+[aegis](https://github.com/pedronaugusto/aegis) alone.
 
 ## Usage
 
@@ -56,16 +63,16 @@ environment: `$TZ` is the caller's to pass. A date, a time, a date-time and a sp
 
 almanac follows Temporal (TC39). test262's Temporal tests for the types almanac shares, read as text,
 give 10660 cases from 1259 of the 1402 files that apply to a Zig API (the rest test JavaScript's object
-protocol): 10317 pass, and the 341 others are refused by design and listed by file, almost all values
-outside almanac's years -9999 to 9999.
+protocol): 10317 pass, 341 are refused by design and listed by file, almost all values outside almanac's
+years -9999 to 9999, and 2 use calendar eras, which almanac leaves out.
 
 Three readings concern the hours a zone repeats (a fold) or skips, where test262 has no case yet.
 Rounding a span whose largest unit is a time unit, measured from a zoned time inside a fold, starts from
-that time's own instant; an independent implementation gives the same results on seeded cases. A
-difference to a date unit from the fold's second occurrence, and a span rounded to a time unit with a date
-unit as its largest, follow the spec's DifferenceZonedDateTime and NudgeToZonedTime, which resolve the wall
-clock they start from as `compatible` (the first occurrence): the time to an end on a later date counts the
-repeated hour, the first day is 25 hours long, and the result can hold 24 hours or more past its days.
+that time's own instant. A difference to a date unit from the fold's second occurrence, and a span rounded
+to a time unit with a date unit as its largest, follow the spec's DifferenceZonedDateTime and
+NudgeToZonedTime, which resolve the wall clock they start from as `compatible` (the first occurrence): the
+time to an end on a later date counts the repeated hour, the first day is 25 hours long, and the result can
+hold 24 hours or more past its days.
 Rounding that carries past a day shorter than 24 hours into weeks or months follows BubbleRelativeDuration,
 which sets the time to zero.
 
