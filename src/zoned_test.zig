@@ -228,6 +228,20 @@ test "spans measured from a zoned value" {
     try testing.expectEqual(.gt, try Span.compare(span(.{ .days = 1 }), span(.{ .hours = 24 }), (try at(&ny, dt(2024, 11, 2, 12, 0, 0))).relativeTo()));
 }
 
+test "a span rounded from a fold's second instant: from that instant in time units, in days from the first as Temporal does" {
+    var ny = try newYork();
+    defer ny.free();
+    const second = try Zoned.fromDateTime(dt(2024, 11, 3, 1, 30, 0), &ny, .later);
+    try testing.expectEqualStrings("EST", second.info().abbreviation);
+    const rel = second.relativeTo();
+    const s = span(.{ .hours = 23, .minutes = 30 });
+    try expectSpan(.{ .hours = 23, .minutes = 30 }, try s.round(.{ .largest = .hour, .smallest = .minute, .relative_to = rel }));
+    try expectSpan(.{ .hours = 24, .minutes = 30 }, try s.round(.{ .largest = .day, .smallest = .minute, .relative_to = rel }));
+    // The first day is 25 hours, so 24 are short of it and 25 fill it.
+    try expectSpan(.{ .hours = 24 }, try span(.{ .hours = 22 }).round(.{ .largest = .day, .smallest = .hour, .increment = 12, .relative_to = rel }));
+    try expectSpan(.{ .days = 1 }, try s.round(.{ .largest = .day, .smallest = .hour, .relative_to = rel }));
+}
+
 test "a span measured from a zoned value past the calendar is out of range" {
     var ny = try newYork();
     defer ny.free();

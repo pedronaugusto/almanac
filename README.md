@@ -60,12 +60,14 @@ protocol): 10317 pass, and the 341 others are refused by design and listed by fi
 outside almanac's years -9999 to 9999.
 
 Three readings concern the hours a zone repeats (a fold) or skips, where test262 has no case yet.
-Rounding a span to a time unit measured from a zoned time inside a fold starts from that time's own
-instant; an independent implementation gives the same results on seeded cases. A difference to a date
-unit from the fold's second occurrence follows the spec's DifferenceZonedDateTime, which resolves its
-intermediate wall clock as `compatible` (the first occurrence): the result counts the repeated hour, and
-unrounded it can hold 24 hours or more past its days. Rounding that carries past a day shorter than 24
-hours into weeks or months follows BubbleRelativeDuration, which sets the time to zero.
+Rounding a span whose largest unit is a time unit, measured from a zoned time inside a fold, starts from
+that time's own instant; an independent implementation gives the same results on seeded cases. A
+difference to a date unit from the fold's second occurrence, and a span rounded to a time unit with a date
+unit as its largest, follow the spec's DifferenceZonedDateTime and NudgeToZonedTime, which resolve the wall
+clock they start from as `compatible` (the first occurrence): the time to an end on a later date counts the
+repeated hour, the first day is 25 hours long, and the result can hold 24 hours or more past its days.
+Rounding that carries past a day shorter than 24 hours into weeks or months follows BubbleRelativeDuration,
+which sets the time to zero.
 
 Every zone of the embedded IANA database agrees with zic's compilation of the same release, in
 offsets, abbreviations and DST flags.

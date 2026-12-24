@@ -556,7 +556,9 @@ fn nudgeToDayOrTime(duration: Internal, dest: Epoch, r: Rounding) RangeError!Nud
 }
 
 /// NudgeToZonedTime: the time rounded within the day the date part reaches, that day as long as
-/// the zone makes it; rounding past its end carries a day and rounds what lies beyond again.
+/// the zone makes it; rounding past its end carries a day and rounds what lies beyond again. The
+/// day starts at its wall clock resolved `compatible`, from which `zonedUntil` measured the time to an
+/// end on a later date, also where the origin is a fold's second instant.
 fn nudgeToZonedTime(sign: i2, duration: Internal, origin: IsoDateTime, zone: Zone, r: Rounding) RangeError!Nudge {
     const start: IsoDateTime = .{ .date = try dateAdd(origin.date, duration.date, .constrain), .time = origin.time };
     const end = try nextDay(start, sign);

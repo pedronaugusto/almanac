@@ -82,7 +82,11 @@ almanac's arithmetic is Temporal's, transcribed from its abstract operations in 
   a difference finds whole days by stepping back from the end's date until the time left runs the same way
   as the whole; rounding to the day uses the day's own length. Where NudgeToCalendarUnit's start is the
   origin itself, the origin's instant is used rather than its wall clock resolved again, which in a fold
-  could be the other of its two instants.
+  could be the other of its two instants. NudgeToZonedTime has no such step in the specification, and none
+  here: it measures the day from the wall clock resolved `compatible`, as DifferenceZonedDateTime measured the
+  time to an end on a later date, so from a fold's second occurrence both count the repeated hour. Taking the
+  origin's instant in one of the two alone would set a 24-hour day against a time an hour longer. The time to
+  an end on the origin's own date is measured from the origin's instant, and that day is 25 hours long too.
 - **Totals** (`Span.total`) are TotalRelativeDuration's exact ratio, converted to the nearest f64 once.
   NudgeToCalendarUnit moves its window on by an increment where a constrained month's end leaves the
   destination past the window's end (a year from February 29). `Time` has Temporal's `PlainTime`
