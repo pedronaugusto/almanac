@@ -124,7 +124,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
         .hardened = .{ .fuzz_step = "test", .tsan_step = "test" },
-        // The benchmark rows (design §8): CI compiles them; timings are the running machine's.
+        // `bay bench` times the rows in ReleaseFast, by hand; `bay test` runs each once.
         .bench = .{
             .programs = &.{.{ .name = "bench", .source = "bench/main.zig" }},
             .imports = tools.preflight.Bench.importsFrom(benchImports),
