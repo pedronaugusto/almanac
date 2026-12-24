@@ -12,6 +12,8 @@ follow [Semantic Versioning](https://semver.org/).
   finds and opens them, `system.database` answers, and `system.close(io)` closes them; a `Zone` handle outlives it. No
   directory found is no error: the database then has `embedded` alone. A `zoneinfo_path` that is missing is `NotFound`,
   and a directory that is there and cannot be opened is `ReadFailed`.
+- `AL001` names the rest of std's epoch arithmetic too: `std.time.epoch.YearAndDay`, `MonthAndDay` and `getDaysInYear`
+  (`Date`), `DaySeconds` (`Time`) and `Month` (`Month`).
 
 ### Changed
 

@@ -58,7 +58,16 @@ pub const lint_rules = .{
     .replaces = .{
         .{ .rule = .AL001, .decl = std.time.epoch.EpochSeconds, .with = toZoned, .why = "UTC only and no range check; almanac's civil time takes any zone and refuses out of range" },
         .{ .rule = .AL001, .decl = std.time.epoch.EpochDay, .with = Date, .why = "a Date is checked against its month and range; EpochDay's arithmetic is unchecked" },
+        .{ .rule = .AL001, .decl = std.time.epoch.YearAndDay, .with = Date, .why = "a Date holds its year, month and day, and Date.ordinal its day of the year; YearAndDay takes any day of any year" },
+        .{ .rule = .AL001, .decl = std.time.epoch.MonthAndDay, .with = Date, .why = "a Date's day is checked against its month and counted from 1; MonthAndDay counts from 0 and checks neither" },
+        .{ .rule = .AL001, .decl = std.time.epoch.Month, .with = units.Month, .why = "almanac's month is the checked field its dates hold; std's Month goes only with std's unchecked dates" },
+        .{ .rule = .AL001, .decl = std.time.epoch.DaySeconds, .with = Time, .why = "a Time is checked and holds nanoseconds; DaySeconds takes any count, past the day's end too" },
         .{ .rule = .AL001, .decl = std.time.epoch.isLeapYear, .with = Date.init, .why = "a Date checks its day; leap years are the calendar's, not the caller's" },
         .{ .rule = .AL001, .decl = std.time.epoch.getDaysInMonth, .with = Date.init, .why = "a Date checks its day against its month" },
+        .{ .rule = .AL001, .decl = std.time.epoch.getDaysInYear, .with = Date.ordinal, .why = "a Date's ordinal is its day of the year, December 31's the year's length; the year is checked" },
     },
 };
+
+test "lint_rules names declarations that are there" {
+    _ = lint_rules;
+}
