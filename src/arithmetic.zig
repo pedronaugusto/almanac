@@ -487,7 +487,7 @@ fn nudgeToCalendarUnit(sign: i2, duration: Internal, origin_ns: Epoch, dest: Epo
             start = .{ .years = d.years, .months = d.months, .weeks = d.weeks, .days = r1 };
             end = .{ .years = d.years, .months = d.months, .weeks = d.weeks, .days = r1 + increment * sign };
         },
-        else => unreachable,
+        else => aegis.assert.never("a calendar unit's rounding is of years, months, weeks or days"),
     }
     try checkDate(start);
     try checkDate(end);
@@ -507,7 +507,7 @@ fn nudgeToCalendarUnit(sign: i2, duration: Internal, origin_ns: Epoch, dest: Epo
             .month => .{ .years = d.years, .months = r1 + increment * sign },
             .week => .{ .years = d.years, .months = d.months, .weeks = r1 + increment * sign },
             .day => .{ .years = d.years, .months = d.months, .weeks = d.weeks, .days = r1 + increment * sign },
-            else => unreachable,
+            else => aegis.assert.never("a calendar unit's rounding is of years, months, weeks or days"),
         };
         try checkDate(end);
         end_ns = try epochOf(zone, .{ .date = try dateAdd(origin.date, end, .constrain), .time = origin.time });
@@ -597,7 +597,7 @@ fn bubble(sign: i2, duration: Internal, nudged: Epoch, origin: IsoDateTime, zone
             .year => .{ .years = d.years + sign },
             .month => .{ .years = d.years, .months = d.months + sign },
             .week => .{ .years = d.years, .months = d.months, .weeks = d.weeks + sign },
-            else => unreachable,
+            else => aegis.assert.never("only the units above the day are carried into"),
         };
         try checkDate(end);
         const end_ns = try epochOf(zone, .{ .date = try dateAdd(origin.date, end, .constrain), .time = origin.time });

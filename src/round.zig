@@ -57,7 +57,7 @@ pub fn toSecond(num: i128, den: i128, mode: Unsigned, r1_even: bool) bool {
         .half_zero => false,
         .half_infinity => true,
         .half_even => !r1_even,
-        .zero, .infinity => unreachable,
+        .zero, .infinity => aegis.assert.never("the two directed modes returned above"),
     };
 }
 
@@ -79,7 +79,7 @@ pub fn toSecondNs(num: Ns, den: Ns, mode: Unsigned, r1_even: bool) bool {
             .half_zero => false,
             .half_infinity => true,
             .half_even => !r1_even,
-            .zero, .infinity => unreachable,
+            .zero, .infinity => aegis.assert.never("the two directed modes returned above"),
         },
     };
 }

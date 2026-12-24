@@ -107,8 +107,7 @@ fn instantOf(context: *const anyopaque, dt: arithmetic.IsoDateTime) RangeError!E
     const zone: *const TimeZone = @ptrCast(@alignCast(context));
     return resolve.resolveWallClock(zone, dt.epochNs(), .compatible) catch |err| switch (err) {
         error.OutOfRange => error.OutOfRange,
-        // `.compatible` neither refuses a gap nor a fold.
-        error.Skipped, error.Ambiguous => unreachable,
+        error.Skipped, error.Ambiguous => aegis.assert.never("compatible refuses neither a gap nor a fold"),
     };
 }
 
@@ -201,7 +200,7 @@ pub fn round(z: Zoned, options: Round) DifferenceError!Zoned {
     };
     const ns = resolve.resolveWithOffset(z.zone, rounded, z.offset, .prefer, .compatible, false) catch |err| switch (err) {
         error.OutOfRange => return error.OutOfRange,
-        error.Skipped, error.Ambiguous, error.OffsetConflict => unreachable,
+        error.Skipped, error.Ambiguous, error.OffsetConflict => aegis.assert.never("compatible refuses neither a gap nor a fold, and prefer no offset"),
     };
     return fromNanoseconds(ns, z.zone);
 }

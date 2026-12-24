@@ -438,7 +438,7 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
             'M' => f.months = std.math.cast(u32, v) orelse return r.fail("months below 2^32"),
             'W' => f.weeks = std.math.cast(u32, v) orelse return r.fail("weeks below 2^32"),
             'D' => f.days = v,
-            else => unreachable,
+            else => aegis.assert.never("the letter was found among the date units"),
         }
     }
     if (r.eatAny("Tt")) {
@@ -458,7 +458,7 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
                 'H' => f.hours = v,
                 'M' => f.minutes = v,
                 'S' => f.seconds = v,
-                else => unreachable,
+                else => aegis.assert.never("the letter was found among the time units"),
             }
             if (ns) |n| {
                 fraction_ns = n;
