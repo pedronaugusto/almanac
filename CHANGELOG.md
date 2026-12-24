@@ -50,6 +50,8 @@ follow [Semantic Versioning](https://semver.org/).
 - `Zoned.round` to the day gives a day boundary around the value where the zone, past midnight, goes back to the date
   before (St. John's until 2010): the start of the value's own date, or the midnight after it, where it gave the next
   date's start for the first and 23:00 for the second.
+- `Database.zone` asks the embedded data, and gives the built-in UTC, for a name whose link leaves the `zoneinfo`
+  directory (a tree of absolute links into a store): such a link was `ZoneNotFound` whatever the other sources had.
 
 ## [0.1.1] - 2026-12-20
 

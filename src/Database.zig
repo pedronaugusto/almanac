@@ -157,10 +157,11 @@ pub fn validName(name: []const u8) bool {
 }
 
 /// The zone `name` names, from the cache or loaded from the sources the options name: the system's
-/// files beneath `zoneinfo`, then the embedded data, read only when the system has no such zone;
-/// a damaged or unreadable system file is an error, never a silent second answer. "UTC" that no
-/// source has is the built-in UTC. Any text may be given: one that is no `validName` names no zone,
-/// and a name is its exact spelling, `europe/lisbon` no zone, on a file system that ignores case too.
+/// files beneath `zoneinfo`, then the embedded data, read only when the system has no such zone (a
+/// name whose link leaves the directory is one it does not have); a damaged or unreadable system
+/// file is an error, never a silent second answer. "UTC" that no source has is the built-in UTC.
+/// Any text may be given: one that is no `validName` names no zone, and a name is its exact
+/// spelling, `europe/lisbon` no zone, on a file system that ignores case too.
 pub fn zone(db: *Database, io: Io, name: []const u8) ZoneError!Zone {
     if (!validName(name)) return error.ZoneNotFound;
     {
@@ -225,7 +226,8 @@ fn builtin(db: *Database, value: TimeZone) ZoneError!Zone {
 const max_links = 8;
 
 /// The path `name` reaches beneath `dir`, each link in it followed while it stays beneath; null
-/// where it does not exist, spelled as it is, `ZoneNotFound` where a link leaves the directory.
+/// where the directory has no such zone: nothing is there, spelled as it is, or a link leaves the
+/// directory or leads round in a circle.
 fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, buffer: *[512]u8) ZoneError!?[]const u8 {
     var path: std.ArrayList(u8) = .initBuffer(buffer[0..256]);
     path.appendSliceAssumeCapacity(name);
@@ -250,39 +252,39 @@ fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, buffer: *[512]u8) ZoneErro
         }
         const n = linked orelse continue;
         hops += 1;
-        if (hops > max_links) return error.ZoneNotFound;
+        if (hops > max_links) return null;
         const target = target_buffer[0..n];
         // Windows gives a link's target with its own separator, `\`, and an absolute one with a
         // drive: read as the `/` and the root they are, so a climb above the directory is seen.
         if (target_os == .windows) for (target) |*c| {
             if (c.* == '\\') c.* = '/';
         };
-        if (target.len == 0 or target[0] == '/' or (target_os == .windows and target.len >= 2 and target[1] == ':')) return error.ZoneNotFound;
+        if (target.len == 0 or target[0] == '/' or (target_os == .windows and target.len >= 2 and target[1] == ':')) return null;
         // The target, relative to the link's own directory, joined and normalized; climbing above
         // the zoneinfo directory names no zone.
         var joined: [512]u8 = undefined;
         const parent = if (std.mem.findScalarLast(u8, path.items[0..end], '/')) |slash| path.items[0..slash] else "";
         const rest = path.items[end..];
-        const raw = std.mem.print(&joined, "{s}{s}{s}{s}", .{ parent, if (parent.len > 0) "/" else "", target, rest }) catch return error.ZoneNotFound;
+        const raw = std.mem.print(&joined, "{s}{s}{s}{s}", .{ parent, if (parent.len > 0) "/" else "", target, rest }) catch return null;
         var parts: [64][]const u8 = undefined;
         var depth: usize = 0;
         var it = std.mem.splitScalar(u8, raw, '/');
         while (it.next()) |part| {
             if (part.len == 0 or std.mem.eql(u8, part, ".")) continue;
             if (std.mem.eql(u8, part, "..")) {
-                if (depth == 0) return error.ZoneNotFound;
+                if (depth == 0) return null;
                 depth -= 1;
                 continue;
             }
-            if (depth == parts.len) return error.ZoneNotFound;
+            if (depth == parts.len) return null;
             parts[depth] = part;
             depth += 1;
         }
-        if (depth == 0) return error.ZoneNotFound;
+        if (depth == 0) return null;
         var next: std.ArrayList(u8) = .initBuffer(buffer[256..]);
         for (parts[0..depth], 0..) |part, i| {
-            if (i > 0) next.appendBounded('/') catch return error.ZoneNotFound;
-            next.appendSliceBounded(part) catch return error.ZoneNotFound;
+            if (i > 0) next.appendBounded('/') catch return null;
+            next.appendSliceBounded(part) catch return null;
         }
         path.clearRetainingCapacity();
         path.appendSliceAssumeCapacity(next.items);
@@ -322,7 +324,8 @@ fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
     return false;
 }
 
-/// Loads `name` from the system's zoneinfo, or null where the system has no such zone.
+/// Loads `name` from the system's zoneinfo, or null where the system has no such zone, so the next
+/// source is asked.
 fn loadSystem(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?Entry {
     var buffer: [512]u8 = undefined;
     const path = try resolvePath(io, dir, name, &buffer) orelse return null;
@@ -447,12 +450,7 @@ pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
         const old_path = e.value_ptr.path orelse continue;
         const old = e.value_ptr.stamp.?;
         var buffer: [512]u8 = undefined;
-        const reached: ?[]const u8 = resolvePath(io, dir, e.key_ptr.*, &buffer) catch |err| switch (err) {
-            // A link of it leaves the directory now: it names no zone.
-            error.ZoneNotFound => null,
-            else => return err,
-        };
-        const path = reached orelse {
+        const path = try resolvePath(io, dir, e.key_ptr.*, &buffer) orelse {
             try gone.append(db.gpa, e.key_ptr.*);
             continue;
         };

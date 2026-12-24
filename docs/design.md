@@ -168,8 +168,9 @@ whichever load another caller finished first.
 Names are untrusted. A name is components of letters, digits, `_`, `-` and `+` joined by `/`, none
 empty, `.` or `..`; anything else names no zone, so no path outside the zoneinfo directory is formed
 from one. The system's files are read beneath the caller's `zoneinfo` directory handle: every prefix
-of the path is checked for a link, and a link is followed only while it stays beneath (an absolute
-target or one that climbs out names no zone), at most eight links deep. A name is its exact spelling:
+of the path is checked for a link, and a link is followed only while it stays beneath, at most eight
+links deep: a name whose link is absolute, climbs out or goes round in a circle is one the directory does
+not have, and the next source is asked. A name is its exact spelling:
 where the file system finds a component with a letter's case changed, the directory's listing says
 whether the component is spelled so, and a zone has one name, one cache entry and one answer on every
 file system, as in the embedded data. A file over `max_zone_bytes`

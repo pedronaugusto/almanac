@@ -104,6 +104,41 @@ test "names: read beneath the directory, links followed while they stay beneath 
     try testing.expectEqualStrings("2026f", tzdb.version());
 }
 
+test "names: one whose link leaves the directory is the embedded data's, and UTC the built-in one where nothing else has it" {
+    var tree = try Tree.init();
+    defer tree.deinit();
+    const io = testing.io;
+    try tree.zones.createDirPath(io, "Asia");
+    try tree.zones.symLink(io, "/nowhere/zoneinfo/Asia/Tokyo", "Asia/Tokyo", .{});
+    try tree.zones.symLink(io, "../outside", "UTC", .{});
+    try tree.zones.symLink(io, "Paris", "Europe/Paris", .{});
+    var both = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .embedded = tzdb });
+    defer both.deinit();
+    for ([_][]const u8{ "Asia/Tokyo", "UTC", "Europe/Paris" }) |name| {
+        errdefer std.debug.print("{s}\n", .{name});
+        var z = try both.zone(io, name);
+        defer z.release();
+        try testing.expectEqual(.embedded, z.source());
+        try testing.expectEqualStrings(name, z.get().name().?);
+    }
+    var system_only = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
+    defer system_only.deinit();
+    var utc = try system_only.zone(io, "UTC");
+    defer utc.release();
+    try testing.expectEqual(.builtin, utc.source());
+    for ([_][]const u8{ "Asia/Tokyo", "Europe/Paris" }) |name| try testing.expectError(error.ZoneNotFound, system_only.zone(io, name));
+    // A zone read from the directory, whose link leaves it now: dropped, then the embedded one.
+    var eastern = try both.zone(io, "US/Eastern");
+    defer eastern.release();
+    try testing.expectEqual(.system, eastern.source());
+    try tree.zones.deleteFile(io, "US/Eastern");
+    try tree.zones.symLink(io, "../../outside", "US/Eastern", .{});
+    try testing.expectEqual(Database.Refreshed{ .removed = 1 }, try both.refresh(io));
+    var embedded = try both.zone(io, "US/Eastern");
+    defer embedded.release();
+    try testing.expectEqual(.embedded, embedded.source());
+}
+
 test "names: a zone's own spelling and no other, whatever the file system makes of case" {
     var tree = try Tree.init();
     defer tree.deinit();
