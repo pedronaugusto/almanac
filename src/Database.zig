@@ -17,9 +17,9 @@ const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
 /// `ZoneNotFound`: no source has the zone (a name that climbs out of the zoneinfo directory names
-/// none). `Corrupt`: its file, or its entry in the embedded data, is no TZif file. `LeapSeconds`: its file counts leap seconds (a
-/// `right/` zone). `TooLarge`: its file is over `max_zone_bytes`. `Canceled`: the caller's `Io`
-/// canceled a read. `ReadFailed`: the system refused a read.
+/// none). `Corrupt`: its file, or its entry in the embedded data, is no TZif file. `LeapSeconds`:
+/// it counts leap seconds (a `right/` zone). `TooLarge`: its file is over `max_zone_bytes`.
+/// `Canceled`: the caller's `Io` canceled a read. `ReadFailed`: the system refused a read.
 pub const ZoneError = error{ ZoneNotFound, Corrupt, LeapSeconds, TooLarge, Canceled, ReadFailed, OutOfMemory };
 
 pub const Source = enum {

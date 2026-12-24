@@ -58,7 +58,7 @@ follow [Semantic Versioning](https://semver.org/).
   `[UTC]` with no zone files too, where it became `[+00:00]`, and is in one zone with UTC from any other source.
 - `Database.zone` checks a zone of the embedded data as it does a file: a damaged entry of an `Embedded` the caller made
   is `Corrupt`, or `LeapSeconds`, where it was undefined behaviour in `ReleaseFast`; and an `Embedded` too short to hold
-  its header has no zones.
+  its header, or the version it gives the length of, has no version and counts no zones.
 
 ## [0.1.1] - 2026-12-20
 

@@ -19,7 +19,7 @@ pub const Embedded = struct {
     /// The zone names and links the data holds.
     pub fn count(e: *const Embedded) usize {
         var r: Reader = .{ .blob = e.blob, .at = 5 };
-        _ = r.take((r.take(1) orelse return 0)[0]);
+        _ = r.take((r.take(1) orelse return 0)[0]) orelse return 0;
         return r.int() orelse 0;
     }
 

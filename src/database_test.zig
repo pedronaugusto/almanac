@@ -121,6 +121,10 @@ test "embedded data a caller gives is read as any zone's file is: a damaged entr
         _ = cut.count();
         try testing.expectEqual(null, cut.find("Bad/Zone"));
     }
+    // A version longer than what is left of the blob: no version, so no count after it.
+    const short: almanac.Embedded = .{ .blob = "ATZB\x01" ++ "\xff" ++ "2026f and more" };
+    try testing.expectEqualStrings("", short.version());
+    try testing.expectEqual(0, short.count());
 }
 
 test "names: one whose link leaves the directory is the embedded data's, and UTC the built-in one where nothing else has it" {
