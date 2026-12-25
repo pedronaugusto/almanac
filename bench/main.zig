@@ -74,7 +74,7 @@ const Bench = struct {
 fn spread(i: u64, comptime n: u32) u32 {
     const stride = 7919;
     comptime std.debug.assert(n % stride != 0);
-    return @intCast(i *% stride % n);
+    return @intCast((i *% stride) % n);
 }
 
 /// The workloads of one zone of the embedded data.
