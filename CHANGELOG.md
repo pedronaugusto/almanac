@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Breaking
 
 - `text.parseTimestamp` and `text.parseZoned` take `[]const u8`: pass the text itself where `.init(text)`
@@ -29,6 +31,10 @@ follow [Semantic Versioning](https://semver.org/).
   and a directory that is there and cannot be opened is `ReadFailed`.
 - `AL001` names the rest of std's epoch arithmetic too: `std.time.epoch.YearAndDay`, `MonthAndDay` and `getDaysInYear`
   (`Date`), `DaySeconds` (`Time`) and `Month` (`Month`).
+
+### Changed
+
+- Pins aegis 0.6.0.
 
 ### Removed
 
