@@ -6,6 +6,21 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Breaking
+
+- `text.parseTimestamp` and `text.parseZoned` take `[]const u8`: pass the text itself where `.init(text)`
+  was passed.
+- `text.ParseZoned` is `text.ParseZonedOptions`, with `text.ParseZoned.disambiguation` and `text.ParseZoned.offset` as
+  they were, and the two fields of `text.ParseZoned.options` its own: write `.{ .diagnostics = &d }` for
+  `.{ .options = .{ .diagnostic = &d } }`.
+- `text.Options.diagnostic` is `diagnostics: ?*Diagnostics`: `text.Diagnostic` is `text.Diagnostics`, with
+  `text.Diagnostic.offset` and `text.Diagnostic.expected` as they were.
+- `TimeZone.posix` and `TimeZone.fromTzif` take `[]const u8`: pass the bytes themselves.
+- `Database.zone` and `Database.local` take `[]const u8`: `db.zone(io, "Europe/Lisbon")`,
+  `db.local(io, environ_map.get("TZ"))`.
+- `lint_rules` holds more: `AL001` names the rest of std's epoch arithmetic (under Added), so a lint that reads it can
+  find what it passed before.
+
 ### Added
 
 - `System`: a `Database` over this machine's zone files, with the directories it reads. `System.open(gpa, io, options)`
@@ -14,17 +29,6 @@ follow [Semantic Versioning](https://semver.org/).
   and a directory that is there and cannot be opened is `ReadFailed`.
 - `AL001` names the rest of std's epoch arithmetic too: `std.time.epoch.YearAndDay`, `MonthAndDay` and `getDaysInYear`
   (`Date`), `DaySeconds` (`Time`) and `Month` (`Month`).
-
-### Changed
-
-- Breaking: `text.parseTimestamp` and `text.parseZoned` take `[]const u8`: pass the text itself where `.init(text)`
-  was passed.
-- Breaking: `text.ParseZoned` is `text.ParseZonedOptions`, its `options` field's two fields its own: write
-  `.{ .diagnostics = &d }` for `.{ .options = .{ .diagnostic = &d } }`.
-- Breaking: `text.Options.diagnostic: ?*Diagnostic` is `diagnostics: ?*Diagnostics`.
-- Breaking: `TimeZone.posix` and `TimeZone.fromTzif` take `[]const u8`: pass the bytes themselves.
-- Breaking: `Database.zone` and `Database.local` take `[]const u8`: `db.zone(io, "Europe/Lisbon")`,
-  `db.local(io, environ_map.get("TZ"))`.
 
 ### Removed
 
