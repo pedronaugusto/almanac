@@ -16,12 +16,12 @@ with the grammar's owner).
 Out, by decision:
 
 - Non-ISO calendars and locale formatting (month names, CLDR patterns): CLDR's domain, a data
-  dependency the size of a dictionary, and no consumer.
-- `strftime`-style patterns: every consumer writes a fixed form (RFC 3339, a date, a clock); added when
-  one asks, with jiff's `strtime` as the model.
+  dependency the size of a dictionary.
 - Leap seconds: almanac counts POSIX time, as Temporal, jiff, Go and java.time do.
 - HTTP dates, ASN.1 times and git's date grammar: each is its protocol's grammar and stays with it.
 - Monotonic time and timers: `std.Io`'s clocks and aegis's instants.
+
+Not there yet: `strftime`-style patterns, with jiff's `strtime` as the model.
 
 Everything but the zone database (`Database`, `System`, and `text.parseZoned`, which asks one for its zone) is
 bounded work with no allocation and no `Io`, but for two functions: `TimeZone.fromTzif` copies a file's tables into the
