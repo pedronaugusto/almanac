@@ -7,6 +7,7 @@ const Ranged = aegis.int.Ranged;
 /// The proleptic Gregorian years almanac covers, jiff's range: a year has four digits in RFC 3339
 /// text and fits an `i16`. Temporal's reaches further; almanac refuses what lies outside.
 pub const Year = Ranged(i16, -9999, 9999);
+/// A month of the year, January as 1.
 pub const Month = Ranged(u8, 1, 12);
 /// A day of the month; a `Date` checks it against its month.
 pub const Day = Ranged(u8, 1, 31);
