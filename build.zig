@@ -120,6 +120,8 @@ pub fn dev(b: *std.Build, tools: type) void {
     examples.dependOn(&b.addRunArtifact(example).step);
     test_step.dependOn(examples);
     check.dependOn(&example.step);
+    // A project that depends on almanac by path, with aegis to fetch: the build a consumer gets.
+    tools.preflight.addConsumerCheck(b, p, .{ .package = "almanac", .program = p.path("ci/consumer.zig") });
     tools.preflight.addCi(b, p, .{
         .tests = test_step,
         // The nightly run puts every property under Zig's fuzzer, and the suite under
@@ -133,8 +135,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .optimize = optimize,
         },
     });
-    // A project that depends on almanac by path, with aegis to fetch: the build a consumer gets.
-    tools.preflight.addConsumerCheck(b, p, .{ .package = "almanac", .program = p.path("ci/consumer.zig") });
 }
 
 /// almanac again, in the mode a benchmark builds in: an imported module keeps its own mode.

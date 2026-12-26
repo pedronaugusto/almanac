@@ -1,33 +1,11 @@
 {
   "site": {"description": "Civil time for Zig: instants, dates, time zones, RFC 3339/9557 text, durations", "category": "time", "license": "MIT AND Unicode-3.0"},
   "policy": "family",
-  "sources": [
-    "src"
-  ],
-  "test_roots": [
-    "src/tests.zig"
-  ],
-  "test_support": [
-    "src/testing/**",
-    "src/**/*_test.zig"
-  ],
   "test_dependencies": [
     "shakedown"
-  ],
-  "extra_checks": [
-    [
-      "zig",
-      "build",
-      "check-consumer"
-    ]
   ],
   "shipped": {
     "LICENSES": "the Unicode License v3 of the CLDR data src/zone/windows.zig is compiled from, which asks that it travel with copies of the code made from it"
   },
-  "function_exceptions": {},
-  "layout_exceptions": {},
-  "glint_paths": [
-    "src",
-    "build.zig"
-  ]
+  "layout_exceptions": {}
 }
