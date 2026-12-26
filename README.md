@@ -13,7 +13,7 @@ mapping, zoned times, and text (RFC 3339, RFC 9557, ISO 8601 durations, the stri
 
 ## Install
 
-Requires Zig 0.17.0. Fetch with `zig fetch --save git+https://github.com/pedronaugusto/almanac`, then obtain the
+Requires Zig 0.17.1. Fetch with `zig fetch --save git+https://github.com/pedronaugusto/almanac`, then obtain the
 `almanac` module through `b.dependency` and add it to your module's imports. It depends on
 [aegis](https://github.com/pedronaugusto/aegis) alone.
 

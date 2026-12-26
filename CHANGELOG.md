@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Requires Zig 0.17.1 (`minimum_zig_version`).
 - Every name a module exports has a doc comment.
 
 ## [0.2.0] - 2026-12-25
