@@ -7,6 +7,7 @@ const units = @import("units.zig");
 const calendar = @import("calendar.zig");
 const arithmetic = @import("arithmetic.zig");
 const Span = @import("Span.zig");
+const series = @import("series.zig");
 const write = @import("text/write.zig");
 const reading = @import("text/iso.zig");
 
@@ -145,6 +146,26 @@ pub fn add(d: Date, span: Span, overflow: units.Overflow) RangeError!Date {
 
 pub fn subtract(d: Date, span: Span, overflow: units.Overflow) RangeError!Date {
     return d.add(span.negate(), overflow);
+}
+
+/// The dates `d`, `d` plus the span, `d` plus twice the span and so on, each reckoned from `d`.
+pub const Series = series.Series(Date, units.Overflow, RangeError, series.constrained);
+
+/// Repeats the date by `span`, forward or back: `jan31.every(month, .constrain)` is every month's last day
+/// or 31st. Under `.reject` a month that has not the day is `OutOfRange` from `next`, which goes on past
+/// it. A span of no length, or with hours or smaller, is `InvalidOptions`: a date does not move by them.
+pub fn every(d: Date, span: Span, overflow: units.Overflow) DifferenceError!Series {
+    const step = try span.toInternal();
+    if (step.date.sign() == 0 or arithmetic.signOfNs(step.time) != 0) return error.InvalidOptions;
+    return .{ .start = d, .step = step, .policy = overflow };
+}
+
+/// What a series asks: the date a span of date units from `d`, null past almanac's range, `OutOfRange` a
+/// day its month lacks under `.reject`.
+pub fn reach(d: Date, span: arithmetic.Internal, overflow: units.Overflow) RangeError!?Date {
+    const constrained = arithmetic.dateAdd(d.iso(), span.date, .constrain) catch return null;
+    if (overflow == .constrain) return fromIso(constrained);
+    return fromIso(try arithmetic.dateAdd(d.iso(), span.date, .reject));
 }
 
 /// Temporal's `PlainDate.prototype.until`: the span from `d` to `other` in date units up to

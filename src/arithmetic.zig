@@ -107,6 +107,26 @@ pub fn addDays(t: Ns, days: i64) RangeError!Ns {
     return checkTime(t.add(whole) catch return error.OutOfRange);
 }
 
+/// A duration `n` times over.
+pub fn times(d: Internal, n: i128) RangeError!Internal {
+    const out: Internal = .{
+        .date = .{
+            .years = try timesField(d.date.years, n),
+            .months = try timesField(d.date.months, n),
+            .weeks = try timesField(d.date.weeks, n),
+            .days = try timesField(d.date.days, n),
+        },
+        .time = try checkTime(d.time.mul(n) catch return error.OutOfRange),
+    };
+    try checkDate(out.date);
+    return out;
+}
+
+fn timesField(field: i64, n: i128) RangeError!i64 {
+    const product = std.math.mul(i128, field, n) catch return error.OutOfRange;
+    return std.math.cast(i64, product) orelse error.OutOfRange;
+}
+
 // Units.
 
 pub fn larger(a: Unit, b: Unit) Unit {

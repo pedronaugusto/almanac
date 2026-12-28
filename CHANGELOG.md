@@ -17,6 +17,9 @@ follow [Semantic Versioning](https://semver.org/).
   end; `MonthDay.inYear` says what February 29 is in a common year.
 - `Span.fromWords` and `Span.words`: a span as people write one (`2h 30m`, `1 year, 2 months`, `3 days ago`), short or
   long, every unit kept as it was written. `1M` and `1,000 hours` have two meanings and are refused.
+- `Date.every`, `DateTime.every` and `Zoned.every`: a series of dates by a span, each member reckoned from the start, so
+  the 31st by months stays the month's end. The caller says what becomes of a day a month lacks and of a wall
+  clock a zone skips or repeats; `skipTo` goes on from the first member at or past a value.
 
 ### Changed
 

@@ -6,6 +6,7 @@ const arithmetic = @import("arithmetic.zig");
 const Date = @import("Date.zig");
 const Time = @import("Time.zig");
 const Span = @import("Span.zig");
+const series = @import("series.zig");
 const reading = @import("text/iso.zig");
 const rounding = @import("round.zig");
 
@@ -32,9 +33,13 @@ fn iso(dt: DateTime) arithmetic.IsoDateTime {
 /// first (a day is 24 hours), the whole days that carries joining the span's date part; then the
 /// date part added as `Date.add` adds it, the day regulated by `overflow`.
 pub fn add(dt: DateTime, span: Span, overflow: units.Overflow) RangeError!DateTime {
-    const internal = try span.toInternalDays();
-    const reached = dt.time.sinceMidnight().add(internal.time) catch return error.OutOfRange;
-    var date = internal.date;
+    return dt.addInternal(try span.toInternalDays(), overflow);
+}
+
+/// `add` of a span whose days are counted into its time.
+fn addInternal(dt: DateTime, span: arithmetic.Internal, overflow: units.Overflow) RangeError!DateTime {
+    const reached = dt.time.sinceMidnight().add(span.time) catch return error.OutOfRange;
+    var date = span.date;
     date.days = @intCast(reached.ratioFloor(arithmetic.one_day) catch return error.OutOfRange);
     try arithmetic.checkDate(date);
     const added = try arithmetic.dateAdd(dt.date.iso(), date, overflow);
@@ -43,6 +48,26 @@ pub fn add(dt: DateTime, span: Span, overflow: units.Overflow) RangeError!DateTi
 
 pub fn subtract(dt: DateTime, span: Span, overflow: units.Overflow) RangeError!DateTime {
     return dt.add(span.negate(), overflow);
+}
+
+/// `dt`, `dt` plus the span, `dt` plus twice the span and so on, each reckoned from `dt`.
+pub const Series = series.Series(DateTime, units.Overflow, RangeError, series.constrained);
+
+/// Repeats the date and time by `span`, forward or back, a day being 24 hours. Under `.reject` a month that
+/// has not the day is `OutOfRange` from `next`, which goes on past it. A span of no length is
+/// `InvalidOptions`.
+pub fn every(dt: DateTime, span: Span, overflow: units.Overflow) DifferenceError!Series {
+    const step = try span.toInternalDays();
+    if (step.sign() == 0) return error.InvalidOptions;
+    return .{ .start = dt, .step = step, .policy = overflow };
+}
+
+/// What a series asks: the date and time a span from `dt`, its days counted into its time; null past
+/// almanac's range, `OutOfRange` a day its month lacks under `.reject`.
+pub fn reach(dt: DateTime, span: arithmetic.Internal, overflow: units.Overflow) RangeError!?DateTime {
+    const constrained = dt.addInternal(span, .constrain) catch return null;
+    if (overflow == .constrain) return constrained;
+    return try dt.addInternal(span, .reject);
 }
 
 /// Temporal's `PlainDateTime.prototype.until`: the span from `dt` to `other` up to

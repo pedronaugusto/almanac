@@ -12,6 +12,7 @@ const instant = @import("instant.zig");
 const resolve = @import("resolve.zig");
 const TimeZone = @import("TimeZone.zig");
 const Span = @import("Span.zig");
+const series = @import("series.zig");
 const Date = @import("Date.zig");
 const Time = @import("Time.zig");
 const DateTime = @import("DateTime.zig");
@@ -131,6 +132,51 @@ pub fn add(z: Zoned, span: Span, overflow: units.Overflow) ArithmeticError!Zoned
 
 pub fn subtract(z: Zoned, span: Span, overflow: units.Overflow) ArithmeticError!Zoned {
     return z.add(span.negate(), overflow);
+}
+
+/// What a repeated zoned value does where a member has no plain place: a day its month lacks, and a wall
+/// clock its zone skips or repeats.
+pub const Repeat = struct {
+    overflow: units.Overflow,
+    disambiguation: units.Disambiguation,
+
+    fn settled(policy: Repeat) Repeat {
+        return .{
+            .overflow = .constrain,
+            .disambiguation = if (policy.disambiguation == .reject) .compatible else policy.disambiguation,
+        };
+    }
+};
+
+/// `z`, `z` plus the span, `z` plus twice the span and so on, each reckoned from `z`.
+pub const Series = series.Series(Zoned, Repeat, ResolveError, Repeat.settled);
+
+/// Repeats the value by `span`, forward or back. Days and larger units keep the wall clock, so nine
+/// o'clock every day is nine o'clock across a change of the clocks, and `disambiguation` says what
+/// becomes of a time the zone skips or repeats; hours and smaller are lengths on the timeline. A member
+/// refused (`.reject`) is an error from `next` (`OutOfRange` a day its month lacks, `Skipped`, `Ambiguous`),
+/// which goes on past it. A span of no length is `InvalidOptions`.
+pub fn every(z: Zoned, span: Span, overflow: units.Overflow, disambiguation: units.Disambiguation) DifferenceError!Series {
+    const step = try span.toInternal();
+    if (step.sign() == 0) return error.InvalidOptions;
+    return .{ .start = z, .step = step, .policy = .{ .overflow = overflow, .disambiguation = disambiguation } };
+}
+
+/// What a series asks: the value a span from `z`, null past almanac's range, the policy's refusals as
+/// errors.
+pub fn reach(z: Zoned, span: arithmetic.Internal, policy: Repeat) ResolveError!?Zoned {
+    // The start is the instant it is, in a fold's second hour too.
+    var at = z.epoch();
+    if (span.date.sign() != 0) {
+        const wall = z.dateTime();
+        const date = try wall.date.reach(span, policy.overflow) orelse return null;
+        at = resolve.resolve(z.zone, .{ .date = date, .time = wall.time }, policy.disambiguation) catch |err| switch (err) {
+            error.OutOfRange => return null,
+            error.Skipped, error.Ambiguous => |refused| return refused,
+        };
+    }
+    const reached = at.add(span.time) catch return null;
+    return fromNanoseconds(reached, z.zone) catch null;
 }
 
 /// Temporal's `ZonedDateTime.prototype.until`: up to `options.largest` (the hour by default). In
