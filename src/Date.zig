@@ -60,6 +60,44 @@ pub fn isoWeek(d: Date) IsoWeek {
     return .{ .year = w.year, .week = units.Week.init(@intCast(w.week)) catch aegis.assert.never("an ISO week is 1 to 53") };
 }
 
+/// The date an ISO 8601 week date names (`2026-W46-5`), its week-year and week as `isoWeek` gives them.
+/// Refused where the year has no such week: only some have a week 53.
+pub fn fromIsoWeek(year: i32, week: u8, day: units.Weekday) RangeError!Date {
+    const count = calendar.daysFromIsoWeek(year, week, @backingInt(day));
+    if (count < calendar.min_days or count > calendar.max_days) return error.OutOfRange;
+    const date = try fromDays(@intCast(count));
+    const found = date.isoWeek();
+    if (found.year != year or found.week.widen(u8) != week) return error.OutOfRange;
+    return date;
+}
+
+/// The days from one weekday forward to another, 0 to 6.
+fn daysForward(from: units.Weekday, to: units.Weekday) i32 {
+    return @mod(@as(i32, @backingInt(to)) - @backingInt(from), 7);
+}
+
+/// The first date after `d` that falls on `day`: a week later where `d` itself does.
+pub fn next(d: Date, day: units.Weekday) RangeError!Date {
+    const ahead = daysForward(d.weekday(), day);
+    return fromDays(d.days() + (if (ahead == 0) 7 else ahead));
+}
+
+/// `d` where it falls on `day`, or the first date after it that does.
+pub fn nextOrSame(d: Date, day: units.Weekday) RangeError!Date {
+    return fromDays(d.days() + daysForward(d.weekday(), day));
+}
+
+/// The last date before `d` that fell on `day`: a week earlier where `d` itself does.
+pub fn previous(d: Date, day: units.Weekday) RangeError!Date {
+    const back = daysForward(day, d.weekday());
+    return fromDays(d.days() - (if (back == 0) 7 else back));
+}
+
+/// `d` where it falls on `day`, or the last date before it that did.
+pub fn previousOrSame(d: Date, day: units.Weekday) RangeError!Date {
+    return fromDays(d.days() - daysForward(day, d.weekday()));
+}
+
 pub fn isLeapYear(d: Date) bool {
     return calendar.isLeapYear(d.year.raw());
 }

@@ -100,6 +100,15 @@ pub fn isoWeek(days: i32) IsoWeek {
     return .{ .year = c.year, .week = (ordinal(c.year, c.month, c.day) - 1) / 7 + 1 };
 }
 
+/// The day count of an ISO week date, in any year whose days an `i64` counts: January 4 is always in
+/// week 1 (ISO 8601), so week 1 begins on the Monday at or before it. Whether the year has the week is
+/// the caller's to check, by `isoWeek`.
+pub fn daysFromIsoWeek(year: i64, week: u32, day: u32) i64 {
+    const january_4 = daysFromCivilWide(year, 1, 4);
+    const monday = january_4 - @mod(january_4 + 3, 7);
+    return monday + 7 * (@as(i64, week) - 1) + day - 1;
+}
+
 test "the kernels are evaluable at comptime" {
     comptime {
         std.debug.assert(daysFromCivil(1970, 1, 1) == 0);

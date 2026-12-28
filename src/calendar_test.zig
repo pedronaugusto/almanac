@@ -76,6 +76,46 @@ test "ISO weeks at the year's edges, and days of the year" {
     try testing.expectEqual(316, (try Date.init(2026, 11, 12)).ordinal().raw());
 }
 
+test "a date from its ISO week, and the weeks a year has not" {
+    // The weeks of the test above, turned round.
+    const cases = [_]struct { i32, u8, units.Weekday, [3]i16 }{
+        .{ 2026, 1, .thursday, .{ 2026, 1, 1 } },
+        .{ 2020, 53, .thursday, .{ 2020, 12, 31 } },
+        .{ 2020, 53, .sunday, .{ 2021, 1, 3 } },
+        .{ 2009, 1, .monday, .{ 2008, 12, 29 } },
+        .{ 2009, 53, .sunday, .{ 2010, 1, 3 } },
+    };
+    for (cases) |case| {
+        const want = try Date.init(case[3][0], @intCast(case[3][1]), @intCast(case[3][2]));
+        try testing.expect((try Date.fromIsoWeek(case[0], case[1], case[2])).eql(want));
+    }
+    // 2026 begins on a Thursday, so it has a week 53; 2025 has none.
+    _ = try Date.fromIsoWeek(2026, 53, .monday);
+    try testing.expectError(error.OutOfRange, Date.fromIsoWeek(2025, 53, .monday));
+    try testing.expectError(error.OutOfRange, Date.fromIsoWeek(2026, 0, .monday));
+    try testing.expectError(error.OutOfRange, Date.fromIsoWeek(2026, 54, .monday));
+    try testing.expectError(error.OutOfRange, Date.fromIsoWeek(std.math.maxInt(i32), 1, .monday));
+    try testing.expectError(error.OutOfRange, Date.fromIsoWeek(std.math.minInt(i32), 255, .sunday));
+}
+
+test "the nearest date of a weekday, before and after" {
+    // 2026-11-12 is a Thursday, so the 13th is the Friday after it and the 6th the one before.
+    const thursday = try Date.init(2026, 11, 12);
+    try testing.expect((try thursday.next(.friday)).eql(try Date.init(2026, 11, 13)));
+    try testing.expect((try thursday.nextOrSame(.friday)).eql(try Date.init(2026, 11, 13)));
+    try testing.expect((try thursday.previous(.friday)).eql(try Date.init(2026, 11, 6)));
+    try testing.expect((try thursday.previousOrSame(.friday)).eql(try Date.init(2026, 11, 6)));
+    try testing.expect((try thursday.next(.thursday)).eql(try Date.init(2026, 11, 19)));
+    try testing.expect((try thursday.nextOrSame(.thursday)).eql(thursday));
+    try testing.expect((try thursday.previous(.thursday)).eql(try Date.init(2026, 11, 5)));
+    try testing.expect((try thursday.previousOrSame(.thursday)).eql(thursday));
+    // The calendar's last day is a Friday (day 2932896 since a Thursday, and 2932896 is 1 modulo 7).
+    const last = try Date.init(9999, 12, 31);
+    try testing.expectEqual(units.Weekday.friday, last.weekday());
+    try testing.expectError(error.OutOfRange, last.next(.friday));
+    try testing.expectError(error.OutOfRange, (try Date.init(-9999, 1, 1)).previous(.sunday));
+}
+
 test "a date checks its day against its month, and the range" {
     try testing.expectError(error.OutOfRange, Date.init(2023, 2, 29));
     _ = try Date.init(2024, 2, 29);
@@ -110,6 +150,17 @@ fn anyDay(_: void, case: *shakedown.Case) !void {
     // The ISO week's Monday is at most three days from the date's year's edges.
     try testing.expect(w.year >= @as(i32, d.year.raw()) - 1 and w.year <= @as(i32, d.year.raw()) + 1);
     try testing.expectEqual(@as(u32, @backingInt(d.weekday())), calendar.weekday(days));
+    try testing.expect((try Date.fromIsoWeek(w.year, w.week.raw(), d.weekday())).eql(d));
+    // A weekday found lies within a week, on the side asked for.
+    const day: units.Weekday = @fromBackingInt(@intCast(shakedown.gen.intRange(case.source, u8, 1, 7)));
+    if (d.next(day)) |after| {
+        try testing.expectEqual(day, after.weekday());
+        try testing.expect(after.days() > days and after.days() <= days + 7);
+    } else |err| try testing.expect(err == error.OutOfRange and days + 7 > calendar.max_days);
+    if (d.previous(day)) |before| {
+        try testing.expectEqual(day, before.weekday());
+        try testing.expect(before.days() < days and before.days() >= days - 7);
+    } else |err| try testing.expect(err == error.OutOfRange and days - 7 < calendar.min_days);
 }
 
 test "fuzz: any day count's date counts back to it, as the independent derivation does" {

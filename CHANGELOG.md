@@ -6,6 +6,13 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Date.next`, `Date.previous`, `Date.nextOrSame` and `Date.previousOrSame`: the nearest date of a weekday, after or
+  before a date.
+- `Date.fromIsoWeek`: the date of an ISO 8601 week date, `isoWeek` turned round. A week 53 the year has not is
+  `OutOfRange`.
+
 ### Changed
 
 - Requires Zig 0.17.1 (`minimum_zig_version`).
