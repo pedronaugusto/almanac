@@ -1,7 +1,6 @@
 //! A repeating date: a start, and the start plus every multiple of a span. The nth member is reckoned from
 //! the start each time, never from the member before, so a month's end stays one: from January 31 by
 //! months come February 28 and then March 31. A series allocates nothing and ends at the calendar's edge.
-const std = @import("std");
 const arithmetic = @import("arithmetic.zig");
 const units = @import("units.zig");
 

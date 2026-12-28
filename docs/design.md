@@ -25,7 +25,7 @@ Out, by decision:
 - Recurrence rules (iCalendar's RRULE): a language of its own. A series here is a start and a span.
 - Monotonic time and timers: `std.Io`'s clocks and aegis's instants.
 
-Everything but the zone database (`Database`, `System`, and `text.parseZoned` and a `Zoned` pattern's `read`, which
+Everything but the zone database (`Database`, `System`, and `text.parseZoned` and a `Zoned` pattern's `readZoned`, which
 ask one for their zone) is
 bounded work with no allocation and no `Io`, but for two functions: `TimeZone.fromTzif` copies a file's tables into the
 allocator it is given, which `free` returns them to, and `now` reads the real clock through the caller's `Io`. There is
@@ -38,10 +38,9 @@ Nothing recurses; the zic compiler in `tools/` is not shipped.
 (`units.zig`: ranged fields, `Offset`, units, rounding modes, policies and errors), the kernels
 (`calendar.zig`, the calendar's conversions; `round.zig`, rounding), the arithmetic (`arithmetic.zig`,
 Temporal's abstract operations over plain records), the span (`Span.zig`) and the series (`series.zig`), the civil values (`Date.zig`,
-`Time.zig`, `DateTime.zig`, `YearMonth.zig`, `MonthDay.zig`), the pattern's walk, writer and reader (`pattern/`), instants (`instant.zig`), the zone's sources (`zone/posix.zig`, `zone/tzif.zig`, which sit beneath the
-arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), the zone database (`Database.zig`), the machine's database (`System.zig`), text (`text.zig`; beneath it, with the kernels, `text/Cursor.zig`, a place in a text, `text/iso.zig`,
-the reader, `text/write.zig`, the writers, `text/words.zig`, `text/Names.zig` and `text/strict.zig`, and above the instants `text/http.zig` and
-`text/mail.zig`), patterns (`pattern.zig`), and the root.
+`Time.zig`, `DateTime.zig`, `YearMonth.zig`, `MonthDay.zig`), instants (`instant.zig`), the zone's sources (`zone/posix.zig`, `zone/tzif.zig`, which sit beneath the
+arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), a pattern's walk, writer and reader (`pattern/`), mail's and HTTP's dates (`text/mail.zig`, `text/http.zig`), the zone database (`Database.zig`), the machine's database (`System.zig`), text (`text.zig`; beneath it, with the kernels, `text/Cursor.zig`, a place in a text, `text/iso.zig`,
+the reader, `text/write.zig`, the writers, `text/words.zig`, `text/Names.zig` and `text/strict.zig`), patterns (`pattern.zig`), and the root.
 Arithmetic in a zone reaches the zone through `arithmetic.Zone`, two functions (the wall clock at an
 instant, and a wall clock's instant under `compatible`), since the zone sits above the arithmetic. The span sits beneath the types it is added to, so what gives its
 calendar units a length (`Span.RelativeTo`) holds their records and is made by them (`Date.relativeTo`).

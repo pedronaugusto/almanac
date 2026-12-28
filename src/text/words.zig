@@ -8,7 +8,6 @@
 //! nanoseconds. What has two meanings is refused: `M` alone (a month, or a minute), a comma as the
 //! decimal point (`1,000 hours`), and a sign beside `ago`.
 const std = @import("std");
-const aegis = @import("aegis");
 const units = @import("../units.zig");
 const iso = @import("iso.zig");
 const Cursor = @import("Cursor.zig");

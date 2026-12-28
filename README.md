@@ -1,14 +1,16 @@
 # almanac
 
 almanac is civil time for Zig: instants, calendar dates and times, zoned times from the IANA time zone database (the
-system's files or an embedded copy), RFC 3339 and RFC 9557 text, ISO 8601 durations, and calendar arithmetic with
-Temporal's semantics: an explicit policy at every ambiguous point, and no hidden global state.
+system's files or an embedded copy), text (RFC 3339 and RFC 9557, ISO 8601 durations, mail's and HTTP's dates, and any
+other form by a pattern), and calendar arithmetic with Temporal's semantics: an explicit policy at every ambiguous
+point, and no hidden global state.
 
 ## Status
 
-Everything the design names is built: the calendar, civil arithmetic and spans, instants, time zones (TZif files,
-POSIX TZ strings), the zone database over the system's files and an embedded copy of the IANA database, Windows' zone
-mapping, zoned times, and text (RFC 3339, RFC 9557, ISO 8601 durations, the strict RFC 3339 checks).
+Everything the design names is built: the calendar, civil arithmetic and spans, repeating dates, instants, time zones
+(TZif files, POSIX TZ strings), the zone database over the system's files and an embedded copy of the IANA database,
+Windows' zone mapping, zoned times, text (RFC 3339, RFC 9557, ISO 8601 durations, spans in words, RFC 5322's and RFC
+9110's dates, the strict RFC 3339 checks), and patterns.
 [The design](docs/design.md) says what is built.
 
 ## Install
@@ -50,6 +52,32 @@ const jan31 = try almanac.Date.init(2024, 1, 31);
 const month = try almanac.Span.fromSigned(.{ .months = 1 });
 std.debug.assert((try jan31.add(month, .constrain)).eql(try almanac.Date.init(2024, 2, 29)));
 std.debug.assert(jan31.add(month, .reject) == error.OutOfRange);
+
+// A date by a pattern, both ways: this one is checked at compile time, `init` checks one from settings.
+const Day = almanac.Pattern(almanac.Date, .both);
+const day = Day.literal("%A, %-d %B %Y");
+const release = try day.read("Thursday, 12 November 2026", .{});
+w = .fixed(&buffer);
+try w.print("{f}", .{day.of(release, .{})});
+std.debug.assert(std.mem.eql(u8, w.buffered(), "Thursday, 12 November 2026"));
+
+// Every month's end from January 31, each reckoned from the start, and a month's second Tuesday.
+var ends = try jan31.every(month, .constrain);
+for ([_]u8{ 31, 29, 31, 30 }) |last| std.debug.assert((try ends.next()).?.day.widen(u8) == last);
+const november = try almanac.YearMonth.init(2026, 11);
+std.debug.assert((try november.nthWeekday(2, .tuesday)).eql(try almanac.Date.init(2026, 11, 10)));
+
+// A span as people write one.
+const wait = try almanac.Span.fromWords("1 hour and 30 minutes", .{});
+w = .fixed(&buffer);
+try w.print("{f}", .{wait.words(.{})});
+std.debug.assert(std.mem.eql(u8, w.buffered(), "1h 30m"));
+
+// Mail's and HTTP's own dates.
+const sent = try almanac.text.mail.read("Fri, 21 Nov 1997 09:55:06 -0600", .{});
+w = .fixed(&buffer);
+try almanac.text.http.write(&w, sent.timestamp);
+std.debug.assert(std.mem.eql(u8, w.buffered(), "Fri, 21 Nov 1997 15:55:06 GMT"));
 ```
 
 The block is `examples/usage.zig`, built and run with the tests.
@@ -58,6 +86,10 @@ The block is `examples/usage.zig`, built and run with the tests.
 sandbox, a test), or wants the embedded data alone, makes a `Database` with `Database.init`. almanac reads no
 environment: `$TZ` is the caller's to pass. A date, a time, a date-time and a span read text by `parse`, or by
 `fromText` with `text.Options`, whose `diagnostics` say where a text was refused and what was expected.
+
+A pattern's letters are `strftime`'s; `src/pattern.zig` lists them. Month and weekday names are English unless the
+caller hands in others (`pattern.Names`). `system.database.names` lists the zones there are, for a person to choose from.
+almanac has no RRULE, no calendar but the Gregorian, and no other language's names.
 
 ## Conformance
 

@@ -35,5 +35,31 @@ pub fn main(init: std.process.Init) !void {
     const month = try almanac.Span.fromSigned(.{ .months = 1 });
     std.debug.assert((try jan31.add(month, .constrain)).eql(try almanac.Date.init(2024, 2, 29)));
     std.debug.assert(jan31.add(month, .reject) == error.OutOfRange);
+
+    // A date by a pattern, both ways: this one is checked at compile time, `init` checks one from settings.
+    const Day = almanac.Pattern(almanac.Date, .both);
+    const day = Day.literal("%A, %-d %B %Y");
+    const release = try day.read("Thursday, 12 November 2026", .{});
+    w = .fixed(&buffer);
+    try w.print("{f}", .{day.of(release, .{})});
+    std.debug.assert(std.mem.eql(u8, w.buffered(), "Thursday, 12 November 2026"));
+
+    // Every month's end from January 31, each reckoned from the start, and a month's second Tuesday.
+    var ends = try jan31.every(month, .constrain);
+    for ([_]u8{ 31, 29, 31, 30 }) |last| std.debug.assert((try ends.next()).?.day.widen(u8) == last);
+    const november = try almanac.YearMonth.init(2026, 11);
+    std.debug.assert((try november.nthWeekday(2, .tuesday)).eql(try almanac.Date.init(2026, 11, 10)));
+
+    // A span as people write one.
+    const wait = try almanac.Span.fromWords("1 hour and 30 minutes", .{});
+    w = .fixed(&buffer);
+    try w.print("{f}", .{wait.words(.{})});
+    std.debug.assert(std.mem.eql(u8, w.buffered(), "1h 30m"));
+
+    // Mail's and HTTP's own dates.
+    const sent = try almanac.text.mail.read("Fri, 21 Nov 1997 09:55:06 -0600", .{});
+    w = .fixed(&buffer);
+    try almanac.text.http.write(&w, sent.timestamp);
+    std.debug.assert(std.mem.eql(u8, w.buffered(), "Fri, 21 Nov 1997 15:55:06 GMT"));
     // README-END
 }
