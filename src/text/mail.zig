@@ -139,9 +139,10 @@ fn zone(in: *Cursor, spaced: bool) ParseError!?Offset {
         const hours: i32 = @intCast(try in.digits(2, "a zone of four digits"));
         const minutes: i32 = @intCast(try in.digits(2, "a zone of four digits"));
         const seconds = 3600 * hours + 60 * minutes;
+        // glint-ignore: Z026 -- a refused offset is reported below, as 60 minutes are
         if (minutes <= 59) if (Offset.init(sign * seconds)) |offset| {
             return if (sign < 0 and seconds == 0) null else offset;
-        } else |_| {}; // glint-ignore: Z026 -- refused below, as a zone of 60 minutes is
+        } else |_| {};
         in.at = start;
         return in.fail("a zone under 26 hours, its minutes under 60");
     }
