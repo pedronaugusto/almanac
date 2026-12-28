@@ -18,6 +18,10 @@ const Timestamp = instant.Timestamp;
 const Offset = units.Offset;
 
 pub const strict = @import("text/strict.zig");
+/// HTTP's dates: RFC 9110's one form written, its three read.
+pub const http = @import("text/http.zig");
+/// Mail's dates: RFC 5322's form, and its obsolete ones read.
+pub const mail = @import("text/mail.zig");
 pub const ParseError = iso.ParseError;
 pub const Diagnostics = iso.Diagnostics;
 pub const Options = iso.Options;

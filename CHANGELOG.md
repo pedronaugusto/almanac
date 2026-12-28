@@ -25,6 +25,9 @@ follow [Semantic Versioning](https://semver.org/).
 - `Pattern`: dates and times written and read by a pattern in `strftime`'s letters, for `Date`, `Time`, `DateTime`, `Timestamp`,
   `Zoned`, `YearMonth` and `MonthDay`. `Pattern(T, use).literal` checks one at compile time and `init` one known at run time, by the
   same check. Month and weekday names are `pattern.Names`, English unless the caller gives others.
+- `text.http` and `text.mail`: HTTP's dates, one form written and RFC 9110's three read, and mail's, RFC 5322's form written and
+  its obsolete ones read. Two-digit years and zone letters mean what each RFC says; a mail date whose zone is not known has no
+  offset.
 
 ### Changed
 
