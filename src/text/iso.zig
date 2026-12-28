@@ -11,6 +11,10 @@ const Offset = units.Offset;
 
 /// A date read and checked: its day against its month, its year in almanac's range.
 pub const CivilDate = struct { year: i16, month: u8, day: u8 };
+/// A year and month read and checked.
+pub const CivilYearMonth = struct { year: i16, month: u8 };
+/// A month and day read and checked: February 29 is one.
+pub const CivilMonthDay = struct { month: u8, day: u8 };
 /// A time read and checked; a leap second already read as :59.
 pub const CivilTime = struct { hour: u8 = 0, minute: u8 = 0, second: u8 = 0, nanosecond: u32 = 0 };
 
@@ -98,13 +102,16 @@ const Reader = struct {
         return .{ .in = .init(text, options.diagnostics), .options = options };
     }
 
+    /// Four digits, or a sign and six; its range is the caller's to check.
+    fn year(r: *Reader) ParseError!i32 {
+        const s = r.in.sign() orelse return @intCast(try r.in.digits(4, "a four-digit year"));
+        const v: i32 = @intCast(try r.in.digits(6, "six year digits after a sign"));
+        if (s < 0 and v == 0) return r.in.fail("a year other than -000000");
+        return s * v;
+    }
+
     fn date(r: *Reader) ParseError!CivilDate {
-        var y: i32 = undefined;
-        if (r.in.sign()) |s| {
-            const v: i32 = @intCast(try r.in.digits(6, "six year digits after a sign"));
-            if (s < 0 and v == 0) return r.in.fail("a year other than -000000");
-            y = s * v;
-        } else y = @intCast(try r.in.digits(4, "a four-digit year"));
+        const y = try r.year();
         const extended = r.in.eat('-');
         const m = try r.in.digits(2, "a two-digit month");
         if (extended and !r.in.eat('-')) return r.in.fail("'-' before the day");
@@ -197,6 +204,13 @@ const Reader = struct {
         if (calendars > 1 and critical_calendar) return r.in.fail("one critical calendar annotation");
     }
 
+    /// Annotations and nothing more, their time zone read past: a part of a date has none.
+    fn annotationsAlone(r: *Reader) ParseError!void {
+        var passed: DateTimeText = .{ .date = .{ .year = 1970, .month = 1, .day = 1 } };
+        try r.annotations(&passed);
+        if (!r.in.atEnd()) return r.in.fail("the end of the text");
+    }
+
     /// The time zone `body` names, which starts where the reader is.
     fn zoneAnnotation(r: *Reader, body: []const u8) ParseError!ZoneAnnotation {
         if (body.len > 0 and (body[0] == '+' or body[0] == '-')) {
@@ -287,6 +301,45 @@ pub fn timeOfDay(text: []const u8, options: Options) ParseError!CivilTime {
     try r.annotations(&out);
     if (!r.in.atEnd()) return r.in.fail("the end of the text");
     return t;
+}
+
+/// A whole date (or date-time) where a text is one, whose month or day is then taken; null where it is
+/// none. `Z` on it is refused, as on any civil value.
+fn wholeDate(text: []const u8, options: Options) ParseError!?CivilDate {
+    // Not a whole date: read as its part alone by the caller, which writes the diagnostics if it refuses.
+    const whole = dateTimeOf(text, .{ .unknown_annotations = options.unknown_annotations }, true) catch return null;
+    if (whole.offset != null and whole.offset.? == .z) return refuse(options, text.len, "no 'Z' on a civil value");
+    return whole.date;
+}
+
+/// A year and month (`2026-11`, `202611`, annotations allowed after it), or a whole date whose year and
+/// month are taken.
+pub fn yearMonth(text: []const u8, options: Options) ParseError!CivilYearMonth {
+    if (try wholeDate(text, options)) |d| return .{ .year = d.year, .month = d.month };
+    var r: Reader = .init(text, options);
+    const y = try r.year();
+    _ = r.in.eat('-');
+    const m = try r.in.digits(2, "a two-digit month");
+    if (y < -9999 or y > 9999) return r.in.fail("a year from -9999 to 9999");
+    if (m < 1 or m > 12) return r.in.fail("a month from 01 to 12");
+    const out: CivilYearMonth = .{ .year = @intCast(y), .month = @intCast(m) };
+    try r.annotationsAlone();
+    return out;
+}
+
+/// A month and day (`11-13`, `--11-13`, `1113`, annotations allowed after it), or a whole date whose month
+/// and day are taken.
+pub fn monthDay(text: []const u8, options: Options) ParseError!CivilMonthDay {
+    if (try wholeDate(text, options)) |d| return .{ .month = d.month, .day = d.day };
+    var r: Reader = .init(text, options);
+    if (r.in.eat('-') and !r.in.eat('-')) return r.in.fail("'--' before the month");
+    const m = try r.in.digits(2, "a two-digit month");
+    _ = r.in.eat('-');
+    const d = try r.in.digits(2, "a two-digit day");
+    if (m < 1 or m > 12 or d < 1 or d > daysIn(m)) return r.in.fail("a day of that month");
+    const out: CivilMonthDay = .{ .month = @intCast(m), .day = @intCast(d) };
+    try r.annotationsAlone();
+    return out;
 }
 
 /// Whether a text, its annotations left off, is also a year and month or a month and day.

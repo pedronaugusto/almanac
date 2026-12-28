@@ -6,13 +6,19 @@ const std = @import("std");
 const aegis = @import("aegis");
 const Writer = std.Io.Writer;
 
-pub fn date(w: *Writer, year: i16, month: u8, day: u8) Writer.Error!void {
+/// A year and month: `2026-11`.
+pub fn yearMonth(w: *Writer, year: i16, month: u8) Writer.Error!void {
     if (year >= 0 and year <= 9999) {
         try w.print("{d:0>4}", .{@as(u16, @intCast(year))});
     } else {
         try w.print("{c}{d:0>6}", .{ @as(u8, if (year < 0) '-' else '+'), @abs(year) });
     }
-    try w.print("-{d:0>2}-{d:0>2}", .{ month, day });
+    try w.print("-{d:0>2}", .{month});
+}
+
+pub fn date(w: *Writer, year: i16, month: u8, day: u8) Writer.Error!void {
+    try yearMonth(w, year, month);
+    try w.print("-{d:0>2}", .{day});
 }
 
 /// A fraction of a second, its trailing zeros left off; nothing for none.
@@ -37,6 +43,8 @@ pub fn offset(w: *Writer, seconds: i32) Writer.Error!void {
     if (a % 60 != 0) try w.print(":{d:0>2}", .{a % 60});
 }
 
+/// The most bytes `yearMonth` writes: a sign, six year digits, `-MM`.
+pub const year_month_len = 10;
 /// The most bytes `date` writes: a sign, six year digits, `-MM-DD`.
 pub const date_len = 13;
 /// `HH:MM:SS.fffffffff`.

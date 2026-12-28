@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/).
   before a date.
 - `Date.fromIsoWeek`: the date of an ISO 8601 week date, `isoWeek` turned round. A week 53 the year has not is
   `OutOfRange`.
+- `YearMonth` and `MonthDay`, Temporal's `PlainYearMonth` and `PlainMonthDay`: a card's expiry and a birthday, with
+  their text (`2026-11`, `11-13`). `YearMonth` has a month's `first` and `last` date and its `nthWeekday`, from either
+  end; `MonthDay.inYear` says what February 29 is in a common year.
 
 ### Changed
 
