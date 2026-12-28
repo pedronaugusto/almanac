@@ -18,7 +18,8 @@ const Allocator = std.mem.Allocator;
 
 /// `ZoneNotFound`: no source has the zone (a name that climbs out of the zoneinfo directory names
 /// none). `Corrupt`: its file, or its entry in the embedded data, is no TZif file. `LeapSeconds`:
-/// it counts leap seconds (a `right/` zone). `TooLarge`: its file is over `max_zone_bytes`.
+/// it counts leap seconds (a `right/` zone). `TooLarge`: its file is over `max_zone_bytes`, or `names`
+/// met more of them than it was given room for.
 /// `Canceled`: the caller's `Io` canceled a read. `ReadFailed`: the system refused a read.
 pub const ZoneError = error{ ZoneNotFound, Corrupt, LeapSeconds, TooLarge, Canceled, ReadFailed, OutOfMemory };
 
@@ -221,16 +222,19 @@ fn builtin(db: *Database, value: TimeZone) ZoneError!Zone {
 /// The longest chain of links followed, and the deepest name reached through them.
 const max_links = 8;
 
+/// Whether a name's spelling is to be checked against the directory's, or came from its listing.
+const Spelling = enum { unchecked, listed };
+
 /// The path `name` reaches beneath `dir`, each link in it followed while it stays beneath; null
 /// where the directory has no such zone: nothing is there, spelled as it is, or a link leaves the
 /// directory or leads round in a circle.
-fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, buffer: *[512]u8) ZoneError!?[]const u8 {
+fn resolvePath(io: Io, dir: Io.Dir, name: []const u8, spelling: Spelling, buffer: *[512]u8) ZoneError!?[]const u8 {
     var path: std.ArrayList(u8) = .initBuffer(buffer[0..256]);
     path.appendSliceAssumeCapacity(name);
     var hops: usize = 0;
     // The bytes at the path's end that are still `name`'s, their spelling not checked yet; what a
     // link's target gives is the directory's own.
-    var unchecked = name.len;
+    var unchecked: usize = if (spelling == .listed) 0 else name.len;
     // Each prefix of the path, shortest first, is checked for a link.
     var end: usize = 0;
     while (end < path.items.len) {
@@ -311,10 +315,10 @@ fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
     }
     // It ignores case, or holds both: the directory's own listing says.
     const parent = if (start == 0) "." else path[0 .. start - 1];
-    var listing = dir.openDir(io, parent, .{ .iterate = true }) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed;
+    var listing = dir.openDir(io, parent, .{ .iterate = true }) catch |err| return readError(err);
     defer listing.close(io);
     var entries = listing.iterate();
-    while (entries.next(io) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed) |entry| {
+    while (entries.next(io) catch |err| return readError(err)) |entry| {
         if (std.mem.eql(u8, entry.name, path[start..])) return true;
     }
     return false;
@@ -324,7 +328,7 @@ fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
 /// source is asked.
 fn loadSystem(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?Entry {
     var buffer: [512]u8 = undefined;
-    const path = try resolvePath(io, dir, name, &buffer) orelse return null;
+    const path = try resolvePath(io, dir, name, .unchecked, &buffer) orelse return null;
     const read = try db.readZone(io, dir, path, name);
     return read;
 }
@@ -337,11 +341,11 @@ fn readZone(db: *Database, io: Io, dir: Io.Dir, path: []const u8, name: ?[]const
         else => error.ReadFailed,
     };
     defer file.close(io);
-    const stat = file.stat(io) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed;
+    const stat = file.stat(io) catch |err| return readError(err);
     if (aegis.units.Bytes(u64).fromRaw(stat.size).compare(db.options.max_zone_bytes.convert(u64)) == .gt) return error.TooLarge;
     const bytes = try db.gpa.alloc(u8, @intCast(stat.size));
     defer db.gpa.free(bytes);
-    const n = file.readPositionalAll(io, bytes, 0) catch |err| return if (err == error.Canceled) error.Canceled else error.ReadFailed;
+    const n = file.readPositionalAll(io, bytes, 0) catch |err| return readError(err);
     var value = TimeZone.fromTzif(db.gpa, bytes[0..n], name) catch |err| return switch (err) {
         error.Corrupt => error.Corrupt,
         error.LeapSeconds => error.LeapSeconds,
@@ -351,6 +355,151 @@ fn readZone(db: *Database, io: Io, dir: Io.Dir, path: []const u8, name: ?[]const
     const owned_path = try db.gpa.dupe(u8, path);
     errdefer db.gpa.free(owned_path);
     return .{ .zone = .{ .shared = try .createFrom(db.gpa, &value), .from = .system }, .path = owned_path, .stamp = .of(stat) };
+}
+
+/// The names of the zones a database's sources have, as `names` found them.
+pub const ZoneNames = struct {
+    gpa: Allocator,
+    /// Sorted by their bytes, each once.
+    items: []const []const u8,
+
+    pub fn deinit(n: *ZoneNames) void {
+        for (n.items) |item| n.gpa.free(item);
+        n.gpa.free(n.items);
+        n.* = undefined;
+    }
+
+    /// The name as it is spelled here, of one written in any case: `Europe/Lisbon` for `europe/lisbon`.
+    /// What a person typed becomes by it the one spelling `zone` takes.
+    pub fn find(n: *const ZoneNames, written: []const u8) ?[]const u8 {
+        for (n.items) |item| if (std.ascii.eqlIgnoreCase(item, written)) return item;
+        return null;
+    }
+};
+
+pub const NamesOptions = struct {
+    /// The most names taken from the sources, one that two of them have counted twice, and as many
+    /// directories; past it the listing is `TooLarge`. The IANA database has about 600.
+    max_names: u32 = 16_384,
+};
+
+/// Every zone the sources have, for a person to choose from: the embedded data's names, and the zone
+/// files beneath `zoneinfo`, links that stay beneath it among them. A file is a zone's where it begins as a
+/// TZif file does, which is all that is read of it: one damaged further on is listed, and `Corrupt` when it is
+/// loaded. Passed over are the second copies a system keeps: `posix/`, `right/`, `posixrules` and `localtime`.
+/// The directory is read at each call; the names are `gpa`'s, freed by `deinit`.
+pub fn names(db: *const Database, io: Io, gpa: Allocator, options: NamesOptions) ZoneError!ZoneNames {
+    var found: Listing = .{ .gpa = gpa, .max = options.max_names };
+    defer found.deinit();
+    // Always answered: built in where no source has it.
+    try found.add("UTC");
+    if (db.options.embedded) |data| {
+        var it = data.names();
+        while (it.next()) |name| if (validName(name)) try found.add(name);
+    }
+    if (db.options.zoneinfo) |dir| {
+        var beneath: Listing = .{ .gpa = gpa, .max = options.max_names };
+        defer beneath.deinit();
+        try listDirectory(io, dir.get(), "", &found, &beneath);
+        // Grows as directories are found in directories: a name's length bounds how deep.
+        var at: usize = 0;
+        while (at < beneath.items.items.len) : (at += 1) try listDirectory(io, dir.get(), beneath.items.items[at], &found, &beneath);
+    }
+    found.sortOnce();
+    const items = try found.items.toOwnedSlice(gpa);
+    return .{ .gpa = gpa, .items = items };
+}
+
+/// Names gathered, each its own allocation.
+const Listing = struct {
+    gpa: Allocator,
+    max: usize,
+    items: std.ArrayList([]const u8) = .empty,
+
+    fn deinit(l: *Listing) void {
+        for (l.items.items) |item| l.gpa.free(item);
+        l.items.deinit(l.gpa);
+    }
+
+    fn add(l: *Listing, name: []const u8) ZoneError!void {
+        if (l.items.items.len >= l.max) return error.TooLarge;
+        const owned = try l.gpa.dupe(u8, name);
+        errdefer l.gpa.free(owned);
+        try l.items.append(l.gpa, owned);
+    }
+
+    /// Sorts the names and keeps one of each.
+    fn sortOnce(l: *Listing) void {
+        const items = l.items.items;
+        std.mem.sort([]const u8, items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.order(u8, a, b) == .lt;
+            }
+        }.less);
+        var kept: usize = 0;
+        for (items) |item| {
+            if (kept > 0 and std.mem.eql(u8, items[kept - 1], item)) {
+                l.gpa.free(item);
+                continue;
+            }
+            items[kept] = item;
+            kept += 1;
+        }
+        l.items.shrinkRetainingCapacity(kept);
+    }
+};
+
+/// The zones directly in `parent` beneath `dir` into `found`, and the directories in it into `beneath`.
+fn listDirectory(io: Io, dir: Io.Dir, parent: []const u8, found: *Listing, beneath: *Listing) ZoneError!void {
+    var open = dir.openDir(io, if (parent.len == 0) "." else parent, .{ .iterate = true }) catch |err| return readError(err);
+    defer open.close(io);
+    var entries = open.iterate();
+    while (entries.next(io) catch |err| return readError(err)) |entry| {
+        var buffer: [255]u8 = undefined;
+        const name = std.mem.print(&buffer, "{s}{s}{s}", .{ parent, if (parent.len == 0) "" else "/", entry.name }) catch continue;
+        if (!validName(name) or secondCopy(name)) continue;
+        switch (entry.kind) {
+            .directory => try beneath.add(name),
+            // A file system may not say what an entry is.
+            .file, .sym_link, .unknown => switch (try whatIs(io, dir, name)) {
+                .zone => try found.add(name),
+                .directory => try beneath.add(name),
+                .other => {},
+            },
+            else => {},
+        }
+    }
+}
+
+/// What a system keeps beside its zones that holds them again: whole trees counting POSIX time and leap
+/// seconds, and the files old readers take for the default rules and the local zone.
+fn secondCopy(name: []const u8) bool {
+    for ([_][]const u8{ "posix", "right", "posixrules", "localtime" }) |copy| if (std.mem.eql(u8, name, copy)) return true;
+    return false;
+}
+
+const Entity = enum { zone, directory, other };
+
+/// What a listed name reaches: a file that begins as a TZif file does, a directory by no link (one a link
+/// reaches is not walked, so none is walked twice or in a circle), or something else.
+fn whatIs(io: Io, dir: Io.Dir, name: []const u8) ZoneError!Entity {
+    var buffer: [512]u8 = undefined;
+    const path = try resolvePath(io, dir, name, .listed, &buffer) orelse return .other;
+    const linked = !std.mem.eql(u8, path, name);
+    const file = dir.openFile(io, path, .{ .allow_directory = false }) catch |err| return switch (err) {
+        error.IsDir => if (linked) .other else .directory,
+        error.FileNotFound, error.NotDir => .other,
+        else => readError(err),
+    };
+    defer file.close(io);
+    var magic: [4]u8 = undefined;
+    const n = file.readPositionalAll(io, &magic, 0) catch |err| return readError(err);
+    return if (std.mem.eql(u8, magic[0..n], "TZif")) .zone else .other;
+}
+
+/// What a failed read is to a caller: canceled, or failed.
+fn readError(err: anyerror) ZoneError {
+    return if (err == error.Canceled) error.Canceled else error.ReadFailed;
 }
 
 /// The local zone. `tz` is the caller's `$TZ`, read as POSIX reads it: unset (null) is the
@@ -446,7 +595,7 @@ pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
         const old_path = e.value_ptr.path orelse continue;
         const old = e.value_ptr.stamp.?;
         var buffer: [512]u8 = undefined;
-        const path = try resolvePath(io, dir, e.key_ptr.*, &buffer) orelse {
+        const path = try resolvePath(io, dir, e.key_ptr.*, .unchecked, &buffer) orelse {
             try gone.append(db.gpa, e.key_ptr.*);
             continue;
         };

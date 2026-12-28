@@ -20,6 +20,8 @@ follow [Semantic Versioning](https://semver.org/).
 - `Date.every`, `DateTime.every` and `Zoned.every`: a series of dates by a span, each member reckoned from the start, so
   the 31st by months stays the month's end. The caller says what becomes of a day a month lacks and of a wall
   clock a zone skips or repeats; `skipTo` goes on from the first member at or past a value.
+- `Database.names`: the zones a database's sources have, for a person to choose from, and `Database.ZoneNames.find`, which
+  gives a name typed in any case the spelling `Database.zone` takes. `tzdb.names` lists the embedded data's alone.
 
 ### Changed
 

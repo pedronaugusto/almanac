@@ -336,3 +336,83 @@ test "every read's failure and cancel, and the cache left as it was" {
     defer ny.release();
     try testing.expectEqual(-14400, try offsetAt(&ny, 2024, 7, 1));
 }
+
+fn listed(names: *const Database.ZoneNames, wanted: []const u8) bool {
+    for (names.items) |name| if (std.mem.eql(u8, name, wanted)) return true;
+    return false;
+}
+
+test "zone names: what the directory and the embedded data have, sorted, each once" {
+    var tree = try Tree.init();
+    defer tree.deinit();
+    const io = testing.io;
+    // A second copy of the zones, a file that is none, and a directory a link reaches.
+    try tree.zones.createDirPath(io, "posix/Europe");
+    try tree.zones.writeFile(io, .{ .sub_path = "posix/Europe/Lisbon", .data = zoneinfo.Europe_Lisbon });
+    try tree.zones.writeFile(io, .{ .sub_path = "posixrules", .data = zoneinfo.America_New_York });
+    try tree.zones.writeFile(io, .{ .sub_path = "tzdata.zi", .data = "# version 2026f\n" });
+    try tree.zones.writeFile(io, .{ .sub_path = "empty", .data = "" });
+    try tree.zones.createDirPath(io, "America/Argentina");
+    try tree.zones.writeFile(io, .{ .sub_path = "America/Argentina/Ushuaia", .data = zoneinfo.America_New_York });
+    try tree.zones.symLink(io, "Europe", "Old", .{});
+    var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
+    defer db.deinit();
+    var system = try db.names(io, testing.allocator, .{});
+    defer system.deinit();
+    // `Bad/Zone` begins as a zone's file does; `Big` does not, and the links that leave or go round reach none.
+    const want = [_][]const u8{ "America/Argentina/Ushuaia", "America/New_York", "Bad/Zone", "Europe/Lisbon", "US/Eastern", "UTC" };
+    try testing.expectEqual(want.len, system.items.len);
+    for (want, system.items) |name, found| try testing.expectEqualStrings(name, found);
+    // A name typed in any case becomes the one `zone` takes.
+    try testing.expectEqualStrings("Europe/Lisbon", system.find("europe/LISBON").?);
+    try testing.expectEqual(null, system.find("Europe/Porto"));
+    var both = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones), .embedded = tzdb });
+    defer both.deinit();
+    var all = try both.names(io, testing.allocator, .{});
+    defer all.deinit();
+    for ([_][]const u8{ "Asia/Tokyo", "Europe/Lisbon", "Bad/Zone", "UTC" }) |name| try testing.expect(listed(&all, name));
+    for (all.items[0 .. all.items.len - 1], all.items[1..]) |a, b| try testing.expectEqual(std.math.Order.lt, std.mem.order(u8, a, b));
+    // No source: UTC, which is always answered.
+    var none = Database.init(testing.allocator, .{});
+    defer none.deinit();
+    var only = try none.names(io, testing.allocator, .{ .max_names = 1 });
+    defer only.deinit();
+    try testing.expectEqual(1, only.items.len);
+    try testing.expectError(error.TooLarge, both.names(io, testing.allocator, .{ .max_names = 100 }));
+}
+
+test "the embedded data's names: as many as it counts, each found; cut anywhere, no more than are whole" {
+    var it = tzdb.names();
+    var count: usize = 0;
+    while (it.next()) |name| : (count += 1) if (count % 50 == 0) try testing.expect(tzdb.find(name) != null);
+    try testing.expectEqual(tzdb.count(), count);
+    const blob = "ATZB\x01" ++ "\x01x" ++ "\x00\x00\x00\x02" ++ "\x03UTC" ++ "\x00\x00\x00\x00" ++ "\x03GMT" ++ "\x00\x00\x00\x00";
+    for (0..blob.len + 1) |len| {
+        const cut: @TypeOf(tzdb.*) = .{ .blob = blob[0..len] };
+        var names = cut.names();
+        var whole: usize = 0;
+        while (names.next()) |_| whole += 1;
+        // The header is 11 bytes and each name 8.
+        try testing.expectEqual(if (len < 11) 0 else @divFloor(len - 11, 8), whole);
+    }
+}
+
+fn namesUnder(gpa: std.mem.Allocator, db: *const Database, io: std.Io) !void {
+    var names = try db.names(io, gpa, .{});
+    names.deinit();
+}
+
+test "zone names: memory running out, a failed read and a cancel leave nothing behind" {
+    var tree = try Tree.init();
+    defer tree.deinit();
+    var db = Database.init(testing.allocator, .{ .zoneinfo = .of(tree.zones) });
+    defer db.deinit();
+    try testing.checkAllAllocationFailures(testing.allocator, namesUnder, .{ &db, testing.io });
+    const fio = try shakedown.FaultIo.init(testing.allocator, testing.io, .{});
+    defer fio.deinit();
+    const io = fio.io();
+    try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .dirOpenFile, .n = 1 } }, .fault = .{ .fail = error.AccessDenied } }});
+    try testing.expectError(error.ReadFailed, db.names(io, testing.allocator, .{}));
+    try fio.setPlan(&.{.{ .at = .{ .nth = .{ .call = .dirOpenFile, .n = 2 } }, .fault = .cancel }});
+    try testing.expectError(error.Canceled, db.names(io, testing.allocator, .{}));
+}

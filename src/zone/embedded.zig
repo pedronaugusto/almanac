@@ -23,14 +23,46 @@ pub const Embedded = struct {
         return r.int() orelse 0;
     }
 
+    /// The names of the data's zones and links, one at a time and with no allocation, sorted in almanac's
+    /// own data: what a picker of zones shows.
+    pub fn names(e: *const Embedded) Names {
+        const none: Names = .{ .reader = .{ .blob = e.blob }, .left = 0 };
+        if (!std.mem.startsWith(u8, e.blob, "ATZB")) return none;
+        var r: Reader = .{ .blob = e.blob, .at = 5 };
+        _ = r.take((r.take(1) orelse return none)[0]) orelse return none;
+        const left = r.int() orelse return none;
+        return .{ .reader = r, .left = left };
+    }
+
+    pub const Names = struct {
+        reader: Reader,
+        left: u32,
+
+        /// The next name, borrowed from the data.
+        pub fn next(n: *Names) ?[]const u8 {
+            if (n.left == 0) return null;
+            n.left -= 1;
+            const name = n.entry();
+            // Data cut short holds no more.
+            if (name == null) n.left = 0;
+            return name;
+        }
+
+        fn entry(n: *Names) ?[]const u8 {
+            const name = n.reader.take((n.reader.take(1) orelse return null)[0]) orelse return null;
+            _ = n.reader.int() orelse return null;
+            return name;
+        }
+    };
+
     /// The TZif file of the zone or link named `name`, or null.
     pub fn find(e: *const Embedded, name: []const u8) ?[]const u8 {
         if (!std.mem.startsWith(u8, e.blob, "ATZB")) return null;
         var r: Reader = .{ .blob = e.blob, .at = 5 };
         _ = r.take((r.take(1) orelse return null)[0]) orelse return null;
-        const names = r.int() orelse return null;
+        const held = r.int() orelse return null;
         var wanted: ?u32 = null;
-        for (0..names) |_| {
+        for (0..held) |_| {
             const n = (r.take(1) orelse return null)[0];
             const entry = r.take(n) orelse return null;
             const data = r.int() orelse return null;
