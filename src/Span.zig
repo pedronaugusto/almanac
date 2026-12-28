@@ -12,6 +12,7 @@ const arithmetic = @import("arithmetic.zig");
 const rounding = @import("round.zig");
 const write = @import("text/write.zig");
 const reading = @import("text/iso.zig");
+const in_words = @import("text/words.zig");
 const Unit = units.Unit;
 
 pub const RangeError = units.RangeError;
@@ -416,7 +417,19 @@ pub fn parse(text: []const u8) reading.ParseError!Span {
 
 /// An ISO 8601 duration (`P1Y2M3DT4H5M6.5S`, `-PT1.5H`): Temporal's `Duration.from`.
 pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!Span {
-    const d = try reading.duration(text, options);
+    return fromReading(try reading.duration(text, options), text, options);
+}
+
+/// A span as people write one, in English: `2h 30m`, `1 year, 2 months`, `90 min`, `1.5 hours`,
+/// `3 days ago`. Units go from large to small, each once; the last may have a fraction where it is an
+/// hour or smaller. A word names a unit of the span and is converted to no other: `1 month` is a
+/// calendar unit still, `30 days` thirty days.
+pub fn fromWords(text: []const u8, options: reading.Options) reading.ParseError!Span {
+    return fromReading(try in_words.read(text, options), text, options);
+}
+
+/// The span a reader read, within Temporal's bounds.
+fn fromReading(d: reading.DurationText, text: []const u8, options: reading.Options) reading.ParseError!Span {
     return init(if (d.negative) .negative else .positive, .{
         .years = d.years,
         .months = d.months,
@@ -429,6 +442,29 @@ pub fn fromText(text: []const u8, options: reading.Options) reading.ParseError!S
         .microseconds = d.microseconds,
         .nanoseconds = d.nanoseconds,
     }) catch reading.refuse(options, text.len, "a span within Temporal's bounds");
+}
+
+/// A span to be written in words: `w.print("{f}", .{span.words(.{ .style = .long })})`.
+pub const Words = struct {
+    span: Span,
+    options: Options = .{},
+
+    /// Short (`2h 30m`) or long (`2 hours, 30 minutes`), and where a negative span's sign goes.
+    pub const Options = in_words.Options;
+    /// The most bytes `format` writes.
+    pub const max_text_len = in_words.max_len;
+
+    /// Every unit that is not zero under its own name, so `fromWords` reads the same span back.
+    pub fn format(self: Words, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        var counts: in_words.Counts = undefined;
+        for (std.enums.values(Unit), &counts) |unit, *count| count.* = @abs(self.span.get(unit));
+        return in_words.write(w, self.span.signum() < 0, counts, self.options);
+    }
+};
+
+/// The span as people write one, in English: `2h 30m`, or `2 hours, 30 minutes`.
+pub fn words(s: Span, options: Words.Options) Words {
+    return .{ .span = s, .options = options };
 }
 
 /// Temporal's `Duration.prototype.total`: the span's length in `unit`, as the nearest f64 to the

@@ -15,6 +15,8 @@ follow [Semantic Versioning](https://semver.org/).
 - `YearMonth` and `MonthDay`, Temporal's `PlainYearMonth` and `PlainMonthDay`: a card's expiry and a birthday, with
   their text (`2026-11`, `11-13`). `YearMonth` has a month's `first` and `last` date and its `nthWeekday`, from either
   end; `MonthDay.inYear` says what February 29 is in a common year.
+- `Span.fromWords` and `Span.words`: a span as people write one (`2h 30m`, `1 year, 2 months`, `3 days ago`), short or
+  long, every unit kept as it was written. `1M` and `1,000 hours` have two meanings and are refused.
 
 ### Changed
 

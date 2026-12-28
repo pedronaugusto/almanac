@@ -8,6 +8,7 @@ const units = @import("../units.zig");
 const calendar = @import("../calendar.zig");
 const Cursor = @import("Cursor.zig");
 const Offset = units.Offset;
+const Unit = units.Unit;
 
 /// A date read and checked: its day against its month, its year in almanac's range.
 pub const CivilDate = struct { year: i16, month: u8, day: u8 };
@@ -385,8 +386,8 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
     if (!r.in.eatAny("Pp")) return r.in.fail("'P'");
     var f: DurationText = .{ .negative = negative };
     var any = false;
-    var fraction_ns: ?u64 = null;
-    var fraction_unit: u8 = 0;
+    var fraction: ?u32 = null;
+    var fraction_unit: Unit = .second;
     const date_units = "YMWD";
     var next_date: usize = 0;
     while (r.in.isDigit(0)) {
@@ -411,7 +412,7 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
         var next_time: usize = 0;
         var any_time = false;
         while (r.in.isDigit(0)) {
-            if (fraction_ns != null) return r.in.fail("nothing after a fractional unit");
+            if (fraction != null) return r.in.fail("nothing after a fractional unit");
             const v = try r.in.integer(u64);
             const ns = try r.in.fraction(".,");
             const c = std.ascii.toUpper(r.in.peek() orelse return r.in.fail("a unit"));
@@ -426,8 +427,12 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
                 else => aegis.assert.never("the letter was found among the time units"),
             }
             if (ns) |n| {
-                fraction_ns = n;
-                fraction_unit = c;
+                fraction = n;
+                fraction_unit = switch (c) {
+                    'H' => .hour,
+                    'M' => .minute,
+                    else => .second,
+                };
             }
         }
         if (!any_time) return r.in.fail("a time unit after 'T'");
@@ -435,32 +440,47 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
     }
     if (!any) return r.in.fail("a unit");
     if (!r.in.atEnd()) return r.in.fail("the end of the text");
-    if (fraction_ns) |n| {
-        // A fraction of the unit, in nanoseconds of it, then split into the units below.
-        const scale: u128 = switch (fraction_unit) {
-            'H' => 3600,
-            'M' => 60,
-            else => 1,
-        };
-        // Under the unit: under an hour, a minute or a second of nanoseconds.
-        var rest: FractionNs = .fromRaw(@as(u128, n) * scale);
-        if (fraction_unit == 'H') {
-            const minutes = rest.convert(.minute, u64, .down) catch aegis.assert.never("a fraction of an hour is under 60 minutes");
-            f.minutes = minutes.raw();
-            rest = rest.sub(minutes.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole minutes are within the fraction");
-        }
-        if (fraction_unit != 'S') {
-            const seconds = rest.convert(.second, u64, .down) catch aegis.assert.never("what is left is under a minute");
-            f.seconds = seconds.raw();
-            rest = rest.sub(seconds.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole seconds are within what is left");
-        }
+    if (fraction) |billionths| carryFraction(&f, billionths, fraction_unit) catch aegis.assert.never("a billionth of a second or more is whole nanoseconds");
+    return f;
+}
+
+/// Carries a fraction of `unit`, a clock unit, into the units below it, which hold nothing yet.
+/// `Inexact` where it is no whole number of nanoseconds.
+pub fn carryFraction(f: *DurationText, billionths: u32, unit: Unit) error{Inexact}!void {
+    const length: u128 = switch (unit) {
+        .hour => std.time.ns_per_hour,
+        .minute => std.time.ns_per_min,
+        .second => std.time.ns_per_s,
+        .millisecond => std.time.ns_per_ms,
+        .microsecond => std.time.ns_per_us,
+        .nanosecond => 1,
+        .year, .month, .week, .day => aegis.assert.never("a date unit takes no fraction"),
+    };
+    // Under a billion times an hour of nanoseconds: far inside a u128.
+    const scaled = billionths * length;
+    if (scaled % std.time.ns_per_s != 0) return error.Inexact;
+    // Under the unit, so it reaches only the units below it.
+    var rest: FractionNs = .fromRaw(scaled / std.time.ns_per_s);
+    if (unit == .hour) {
+        const minutes = rest.convert(.minute, u64, .down) catch aegis.assert.never("a fraction of an hour is under 60 minutes");
+        f.minutes = minutes.raw();
+        rest = rest.sub(minutes.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole minutes are within the fraction");
+    }
+    if (unit == .hour or unit == .minute) {
+        const seconds = rest.convert(.second, u64, .down) catch aegis.assert.never("what is left is under a minute");
+        f.seconds = seconds.raw();
+        rest = rest.sub(seconds.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole seconds are within what is left");
+    }
+    if (@backingInt(unit) <= @backingInt(Unit.second)) {
         const milliseconds = rest.convert(.millisecond, u64, .down) catch aegis.assert.never("what is left is under a second");
         f.milliseconds = milliseconds.raw();
         rest = rest.sub(milliseconds.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole milliseconds are within what is left");
+    }
+    if (@backingInt(unit) <= @backingInt(Unit.millisecond)) {
         const microseconds = rest.convert(.microsecond, u64, .down) catch aegis.assert.never("what is left is under a millisecond");
         f.microseconds = microseconds.raw();
         rest = rest.sub(microseconds.convert(.nanosecond, u128, .exact)) catch aegis.assert.never("the whole microseconds are within what is left");
-        f.nanoseconds = rest.raw();
     }
-    return f;
+    // A fraction of a nanosecond that is whole is none.
+    if (unit != .nanosecond) f.nanoseconds = rest.raw();
 }

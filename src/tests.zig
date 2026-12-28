@@ -7,6 +7,7 @@ test {
     _ = @import("round.zig");
     _ = @import("arithmetic.zig");
     _ = @import("span_test.zig");
+    _ = @import("words_test.zig");
     _ = @import("instant_test.zig");
     _ = @import("zone_test.zig");
     _ = @import("zoned_test.zig");
