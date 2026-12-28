@@ -85,17 +85,22 @@ pub fn dev(b: *std.Build, tools: type) void {
     test_step.dependOn(&b.addRunArtifact(tests).step);
     check.dependOn(&tests.step);
 
-    // An instant of another clock, or no instant, does not compile where almanac takes one.
-    if (test_filter == null or std.mem.find(u8, "instant", test_filter.?) != null) {
+    // What does not compile: an instant of another clock, or no instant, where almanac takes one; and a
+    // pattern that is none, or is not one for its type or its use.
+    for ([_]Rejections{
+        .{ .name = "instant", .messages = &instant_rejections },
+        .{ .name = "pattern", .messages = &pattern_rejections },
+    }) |rejections| {
+        if (test_filter) |filter| if (std.mem.find(u8, rejections.name, filter) == null) continue;
         const aegis_module = p.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis");
         const almanac_module = package.module("almanac");
-        for (instant_rejections, 0..) |message, case| {
+        for (rejections.messages, 0..) |message, case| {
             const rejection_options = b.addOptions();
             rejection_options.addOption(usize, "case", case);
             const rejected = b.addObject(.{
-                .name = b.fmt("instant-rejected-{d}", .{case}),
+                .name = b.fmt("{s}-rejected-{d}", .{ rejections.name, case }),
                 .root_module = b.createModule(.{
-                    .root_source_file = p.path("src/testing/instant_rejected.zig"),
+                    .root_source_file = p.path(b.fmt("src/testing/{s}_rejected.zig", .{rejections.name})),
                     .target = target,
                     .optimize = optimize,
                     .imports = &.{
@@ -204,10 +209,25 @@ fn test262Cases(b: *std.Build, p: *std.Build) *std.Build.Module {
 
 const zoneinfo_files = [_][]const u8{ "America_New_York", "Europe_Lisbon", "Australia_Lord_Howe", "Pacific_Apia" };
 
+/// A file of declarations that must not compile, src/testing/<name>_rejected.zig, and what each is refused with.
+const Rejections = struct { name: []const u8, messages: []const []const u8 };
+
 /// What each case of src/testing/instant_rejected.zig is refused with.
 const instant_rejections = [_][]const u8{
     "is of the awake clock, which names no civil time",
     "is of the boot clock, which names no civil time",
     "is an aegis duration, no instant",
     "u64 is no aegis scalar",
+};
+
+/// What each case of src/testing/pattern_rejected.zig is refused with.
+const pattern_rejections = [_][]const u8{
+    "u32 has no pattern: almanac's Date, Time, DateTime, Timestamp, Zoned, YearMonth and MonthDay do",
+    "the pattern \"%c\" at byte 0: expected a directive almanac has",
+    "the pattern \"%F %H\" at byte 3: expected a directive its type has a value for",
+    "the pattern \"%Y\" at byte 2: expected directives for a whole date: its year, month and day",
+    "the pattern \"%F %T %Z\" at byte 6: expected a directive that can be read: an abbreviation names no zone",
+    "this pattern only writes: make it a Pattern(T, .both) to read by it",
+    "a zoned value's zone is looked up in a Database: read it by readZoned",
+    "only a Zoned is read by readZoned: read a ",
 };

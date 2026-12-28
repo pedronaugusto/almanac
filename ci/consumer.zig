@@ -10,5 +10,8 @@ pub fn main(init: std.process.Init) !void {
     var lisbon = try db.zone(init.io, "Europe/Lisbon");
     defer lisbon.release();
     const t = try almanac.text.parseTimestamp("2026-03-29T00:30:00Z", .{});
-    _ = try almanac.Zoned.init(t, lisbon.get());
+    const seen = try almanac.Zoned.init(t, lisbon.get());
+    const day = almanac.Pattern(almanac.Date, .both).literal("%a, %d %b %Y");
+    const date = try day.read("Sun, 29 Mar 2026", .{});
+    if (!date.eql(seen.dateTime().date)) return error.WrongDate;
 }
