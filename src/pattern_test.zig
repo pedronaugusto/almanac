@@ -222,6 +222,17 @@ test "zoned values read: the zone from a database, a gap, a fold and an offset b
     try testing.expectError(error.OffsetConflict, both.readZoned(&db, testing.io, "2024-07-01 09:00-05:00[America/New_York]", .{}));
     try expectZoned(&db, with_offset, "2024-07-01 09:00-05:00[America/New_York]", .{ .offset = .ignore }, "2024-07-01T09:00:00-04:00[America/New_York]");
     try testing.expectError(error.Invalid, both.readZoned(&db, testing.io, "2024-07-01 09:00+05:30[+5:30]", .{}));
+    // The pattern's own colon after a zone is no part of its name or its offset.
+    try expectZoned(&db, "%Q: %F %R", "Europe/Lisbon: 2024-07-01 09:00", .{}, "2024-07-01T09:00:00+01:00[Europe/Lisbon]");
+    try expectZoned(&db, "%Q: %F %R", "+05:30: 2024-07-01 09:00", .{}, "2024-07-01T09:00:00+05:30[+05:30]");
+    try expectZoned(&db, "%F %R%:::z: %Q", "2024-07-01 09:00+01: Europe/Lisbon", .{}, "2024-07-01T09:00:00+01:00[Europe/Lisbon]");
+    // A zone written twice is one zone.
+    try expectZoned(&db, "%Q %F %R %Q", "Europe/Lisbon 2024-07-01 09:00 Europe/Lisbon", .{}, "2024-07-01T09:00:00+01:00[Europe/Lisbon]");
+    const twice = Pattern(Zoned, .both).literal("%Q %F %R %Q");
+    for ([_][]const u8{ "Europe/Lisbon 2024-07-01 09:00 America/New_York", "+01:00 2024-07-01 09:00 Europe/Lisbon", "+01:00 2024-07-01 09:00 +02:00" }) |text| {
+        errdefer std.debug.print("accepted {s}\n", .{text});
+        try testing.expectError(error.Invalid, twice.readZoned(&db, testing.io, text, .{}));
+    }
     // 784111777 seconds after 1970 is 08:49:37 UTC, five hours ahead of New York in November.
     try expectZoned(&db, "%s %Q", "784111777 America/New_York", .{}, "1994-11-06T03:49:37-05:00[America/New_York]");
 }

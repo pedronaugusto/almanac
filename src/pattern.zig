@@ -239,7 +239,10 @@ fn zonedBy(pattern: []const u8, db: *Database, io: std.Io, text: []const u8, opt
     const civil: DateTime = if (counted) .{ .date = .{ .year = .literal(1970), .month = .literal(1), .day = .literal(1) } } else .{ .date = try fields.date(&in), .time = fields.time() };
     if (!counted) try fields.agree(&in, &.{ .date = civil.date, .time = civil.time, .offset = fields.offset() }, options.weekday);
     const named = fields.zone orelse return in.fail("a time zone's name");
-    var zone = if (named[0] == '+' or named[0] == '-') try db.fixedZone(try offsetAlone(named, &in)) else try db.zone(io, named);
+    var zone = switch (named) {
+        .name => |name| try db.zone(io, name),
+        .offset => |offset| try db.fixedZone(offset),
+    };
     errdefer zone.release();
     const tz = zone.get();
     if (counted) {
@@ -254,13 +257,4 @@ fn zonedBy(pattern: []const u8, db: *Database, io: std.Io, text: []const u8, opt
     else
         try resolve.resolve(tz, civil, options.disambiguation);
     return .{ .zoned = try Zoned.init(at, tz), .zone = zone };
-}
-
-/// A zone written as its offset.
-fn offsetAlone(named: []const u8, in: *const Cursor) ParseError!units.Offset {
-    var alone: Cursor = .init(named, null);
-    var fields: reading.Fields = .{};
-    const seconds = reading.offset(&alone, &fields, 3) catch return in.fail("a zone's offset");
-    if (!alone.atEnd()) return in.fail("a zone's offset");
-    return units.Offset.init(@intCast(seconds)) catch aegis.assert.never("the offset was in its range when it was read");
 }

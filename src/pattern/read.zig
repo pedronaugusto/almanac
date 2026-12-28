@@ -29,11 +29,25 @@ pub const Options = struct {
     any_case: bool = false,
 };
 
+/// A zone as it was read: its name, or for one without a name the offset that stands for it.
+pub const Zone = union(enum) {
+    /// Borrowed from the text.
+    name: []const u8,
+    offset: units.Offset,
+
+    fn eql(a: Zone, b: Zone) bool {
+        return switch (a) {
+            .name => |name_a| b == .name and std.mem.eql(u8, name_a, b.name),
+            .offset => |offset_a| b == .offset and offset_a.eql(b.offset),
+        };
+    }
+};
+
 /// What was read, field by field.
 pub const Fields = struct {
     numbers: std.EnumArray(Field, ?i64) = .initFill(null),
-    /// `%Q`'s text, borrowed: a name or an offset.
-    zone: ?[]const u8 = null,
+    /// `%Q`'s.
+    zone: ?Zone = null,
     /// The offset was `Z`: the wall clock is UTC's, whatever the zone.
     zulu: bool = false,
     /// The offset was written with its seconds.
@@ -177,7 +191,14 @@ fn directive(in: *Cursor, fields: *Fields, d: items.Directive, names: *const Nam
             const seconds = try offset(in, fields, d.colons);
             try put(in, start, fields, .offset, seconds);
         },
-        .zone_name => fields.zone = try zoneText(in),
+        .zone_name => {
+            const read_zone = try zone(in);
+            if (fields.zone) |before| if (!before.eql(read_zone)) {
+                in.at = start;
+                return in.fail("the same as was read before");
+            };
+            fields.zone = read_zone;
+        },
         .abbreviation => aegis.assert.never("a pattern that reads has no abbreviation"),
         .weekday_from_sunday => {
             const day = try number(in, d);
@@ -281,8 +302,9 @@ fn fraction(in: *Cursor, d: items.Directive) ParseError!?u32 {
 }
 
 /// An offset in seconds: `Z`, or a sign, hours, and the parts and colons its directive has. Seconds are read where
-/// they are written, as they are wherever an offset has some.
-pub fn offset(in: *Cursor, fields: *Fields, colons: u8) ParseError!i64 {
+/// they are written, as they are wherever an offset has some; a colon with no two digits after it is the
+/// pattern's.
+fn offset(in: *Cursor, fields: *Fields, colons: u8) ParseError!i64 {
     const start = in.at;
     if (in.eatAny("Zz")) {
         fields.zulu = true;
@@ -290,10 +312,10 @@ pub fn offset(in: *Cursor, fields: *Fields, colons: u8) ParseError!i64 {
     }
     const sign = in.sign() orelse return in.fail("an offset or 'Z'");
     var seconds: i64 = 3600 * @as(i64, try in.digits(2, "two digits of hours"));
-    const has_minutes = if (colons == 0) true else if (colons == 3) in.eat(':') else if (in.eat(':')) true else return in.fail("':' in the offset");
+    const has_minutes = if (colons == 0) true else if (colons == 3) partAhead(in) and in.eat(':') else if (in.eat(':')) true else return in.fail("':' in the offset");
     if (has_minutes) {
         const minutes = try in.digits(2, "two digits of minutes");
-        const has_seconds = if (colons == 0) in.isDigit(0) and in.isDigit(1) else in.eat(':');
+        const has_seconds = if (colons == 0) in.isDigit(0) and in.isDigit(1) else partAhead(in) and in.eat(':');
         if (colons == 2 and !has_seconds) return in.fail("the offset's seconds");
         const rest = if (has_seconds) try in.digits(2, "two digits of seconds") else 0;
         if (minutes > 59 or rest > 59) {
@@ -310,13 +332,23 @@ pub fn offset(in: *Cursor, fields: *Fields, colons: u8) ParseError!i64 {
     return sign * seconds;
 }
 
-/// A zone's name, or the offset that stands for one: the characters either is made of.
-fn zoneText(in: *Cursor) ParseError![]const u8 {
+/// Whether an offset goes on here: a colon and two digits.
+fn partAhead(in: *const Cursor) bool {
+    return in.peek() == ':' and in.isDigit(1) and in.isDigit(2);
+}
+
+/// A zone's name, the characters one is made of, or the offset that stands for a zone without one.
+fn zone(in: *Cursor) ParseError!Zone {
     const start = in.at;
+    if (in.peek() == '+' or in.peek() == '-') {
+        var alone: Fields = .{};
+        const seconds = try offset(in, &alone, 3);
+        return .{ .offset = units.Offset.init(@intCast(seconds)) catch aegis.assert.never("the offset was in its range when it was read") };
+    }
     while (in.peek()) |byte| {
-        if (!std.ascii.isAlphanumeric(byte) and std.mem.findScalar(u8, "_-+/:", byte) == null) break;
+        if (!std.ascii.isAlphanumeric(byte) and std.mem.findScalar(u8, "_-+/", byte) == null) break;
         in.at += 1;
     }
     if (in.at == start) return in.fail("a time zone's name");
-    return in.bytes()[start..in.at];
+    return .{ .name = in.bytes()[start..in.at] };
 }
