@@ -377,6 +377,7 @@ pub const ZoneNames = struct {
     }
 };
 
+/// How much `names` may list.
 pub const NamesOptions = struct {
     /// The most names taken from the sources, one that two of them have counted twice, and as many
     /// directories; past it the listing is `TooLarge`. The IANA database has about 600.
@@ -384,9 +385,9 @@ pub const NamesOptions = struct {
 };
 
 /// Every zone the sources have, for a person to choose from: the embedded data's names, and the zone
-/// files beneath `zoneinfo`, links that stay beneath it among them. A file is a zone's where it begins as a
-/// TZif file does, which is all that is read of it: one damaged further on is listed, and `Corrupt` when it is
-/// loaded. Passed over are the second copies a system keeps: `posix/`, `right/`, `posixrules` and `localtime`.
+/// files beneath `zoneinfo`, links to one that stay beneath it among them; a directory that a link reaches is
+/// not walked. A file is a zone's where it begins as a TZif file does, which is all that is read of it: one
+/// damaged further on is listed, and `Corrupt` when it is loaded. Passed over are the second copies a system keeps: `posix/`, `right/`, `posixrules` and `localtime`.
 /// The directory is read at each call; the names are `gpa`'s, freed by `deinit`.
 pub fn names(db: *const Database, io: Io, gpa: Allocator, options: NamesOptions) ZoneError!ZoneNames {
     var found: Listing = .{ .gpa = gpa, .max = options.max_names };

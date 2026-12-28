@@ -81,7 +81,7 @@ fn expectMail(text: []const u8, at: Timestamp, offset: ?i32) !void {
 }
 
 test "mail: RFC 5322's examples" {
-    // A.1.1, A.1.3, A.5 (folded, a comment after it), A.6.2 (a two-digit year, a zone by name) and A.6.3.
+    // A.1.1, A.1.2, A.5 (folded, a comment after it), A.6.2 (a two-digit year, a zone by name) and A.6.3.
     try expectMail("Fri, 21 Nov 1997 09:55:06 -0600", utc(1997, 11, 21, 15, 55, 6), -6 * 3600);
     try expectMail("Tue, 1 Jul 2003 10:52:37 +0200", utc(2003, 7, 1, 8, 52, 37), 2 * 3600);
     try expectMail("Thu,\r\n      13\r\n        Feb\r\n          1969\r\n      23:32\r\n               -0330 (Newfoundland Time)", utc(1969, 2, 14, 3, 2, 0), -(3 * 3600 + 1800));

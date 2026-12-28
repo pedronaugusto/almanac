@@ -141,6 +141,7 @@ pub const Style = enum { short, long };
 /// A negative span's sign: `-2h`, or `2h ago`.
 pub const Sign = enum { minus, ago };
 
+/// How a span is written in words.
 pub const Options = struct {
     style: Style = .short,
     sign: Sign = .minus,

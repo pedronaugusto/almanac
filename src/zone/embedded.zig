@@ -34,6 +34,7 @@ pub const Embedded = struct {
         return .{ .reader = r, .left = left };
     }
 
+    /// A walk over the names of the data's zones and links.
     pub const Names = struct {
         reader: Reader,
         left: u32,

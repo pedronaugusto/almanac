@@ -15,6 +15,7 @@ const Timestamp = instant.Timestamp;
 pub const ParseError = Cursor.ParseError;
 pub const Diagnostics = Cursor.Diagnostics;
 
+/// How an HTTP date is read.
 pub const Options = struct {
     /// A weekday that is not the date's: refused, or passed over.
     weekday: reading.Weekday = .check,

@@ -21,10 +21,12 @@ follow [Semantic Versioning](https://semver.org/).
   the 31st by months stays the month's end. The caller says what becomes of a day a month lacks and of a wall
   clock a zone skips or repeats; `skipTo` goes on from the first member at or past a value.
 - `Database.names`: the zones a database's sources have, for a person to choose from, and `Database.ZoneNames.find`, which
-  gives a name typed in any case the spelling `Database.zone` takes. `tzdb.names` lists the embedded data's alone.
+  gives a name typed in any case the spelling `Database.zone` takes. `Embedded.names` lists the embedded data's alone.
 - `Pattern`: dates and times written and read by a pattern in `strftime`'s letters, for `Date`, `Time`, `DateTime`, `Timestamp`,
   `Zoned`, `YearMonth` and `MonthDay`. `Pattern(T, use).literal` checks one at compile time and `init` one known at run time, by the
   same check. Month and weekday names are `pattern.Names`, English unless the caller gives others.
+- `calendar.daysFromIsoWeek`, `calendar.weekOfYear` and `calendar.daysFromWeekOfYear`: the kernels beneath ISO weeks and
+  C's weeks of the year (`%U`, `%W`).
 - `text.http` and `text.mail`: HTTP's dates, one form written and RFC 9110's three read, and mail's, RFC 5322's form written and
   its obsolete ones read. Two-digit years and zone letters mean what each RFC says; a mail date whose zone is not known has no
   offset.
@@ -33,6 +35,7 @@ follow [Semantic Versioning](https://semver.org/).
 
 - Requires Zig 0.17.1 (`minimum_zig_version`).
 - Every name a module exports has a doc comment.
+- `Database.ZoneError.TooLarge` is also what `Database.names` gives past `max_names`; from `Database.zone` it means what it did.
 
 ## [0.2.0] - 2026-12-25
 

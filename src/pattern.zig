@@ -20,7 +20,7 @@
 //! | `%z` `%:z` `%::z` `%:::z` | the offset: `+0530`, `+05:30`, `+05:30:00`, as short as it goes | also `Z` |
 //! | `%Q` | the zone's IANA name, or a nameless zone's offset | |
 //! | `%Z` | the zone's abbreviation | not read: `CST` is three zones |
-//! | `%s` | seconds since 1970 | |
+//! | `%s` | seconds since 1970, rounded down: with `%f`, half a second before is `-1` and `5` | |
 //! | `%F` `%T` `%R` `%D` | `%Y-%m-%d`, `%H:%M:%S`, `%H:%M`, `%m/%d/%y` | |
 //! | `%n` `%t` `%%` | a new line, a tab, `%` | white space, `%` |
 //!
@@ -62,11 +62,13 @@ pub const Use = enum { write, both };
 /// How a weekday that is not the date's is taken when read: refused, or passed over.
 pub const Weekday = reading.Weekday;
 
+/// How a value is written by a pattern.
 pub const WriteOptions = struct {
     /// Borrowed while the value is written.
     names: *const Names = &.english,
 };
 
+/// How a text is read by a pattern.
 pub const ReadOptions = struct {
     names: *const Names = &.english,
     weekday: Weekday = .check,
@@ -74,6 +76,7 @@ pub const ReadOptions = struct {
     diagnostics: ?*Diagnostics = null,
 };
 
+/// How a text with a zone in it is read by a pattern.
 pub const ReadZonedOptions = struct {
     names: *const Names = &.english,
     weekday: Weekday = .check,

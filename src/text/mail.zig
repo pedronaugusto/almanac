@@ -27,6 +27,7 @@ pub const Stamp = struct {
     offset: ?Offset,
 };
 
+/// How a mail date is read.
 pub const Options = struct {
     /// A weekday that is not the date's: refused, or passed over.
     weekday: reading.Weekday = .check,

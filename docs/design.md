@@ -351,7 +351,8 @@ and properties over random dates and date-times that adding a difference reaches
 edges, at offsets, in conversion and rounding before and after 1970, chronicle's `Time` and a `u64` of
 milliseconds against a `Timestamp` of the same instant, a property that civil time at any offset and back
 is the instant, and compile-error fixtures (`src/testing/instant_rejected.zig`) for the `.awake` and
-`.boot` clocks, a duration and an integer. Zones are checked on POSIX strings of both hemispheres,
+`.boot` clocks, a duration and an integer. Patterns that are none, or are not one for their type or their use, are
+refused by such fixtures too (`src/testing/pattern_rejected.zig`). Zones are checked on POSIX strings of both hemispheres,
 rule times past 24 hours and negative, Julian and zero-based days, daylight saving all year, and what
 is refused; on TZif files of the IANA database (testdata/zoneinfo: New York, Lisbon, Lord Howe and
 Apia, compiled by zic from tzdata 2026f) against zdump's account of each transition tested; on a
