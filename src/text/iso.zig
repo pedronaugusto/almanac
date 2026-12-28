@@ -448,19 +448,18 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
 /// `Inexact` where it is no whole number of nanoseconds.
 pub fn carryFraction(f: *DurationText, billionths: u32, unit: Unit) error{Inexact}!void {
     const length: u128 = switch (unit) {
-        .hour => std.time.ns_per_hour,
-        .minute => std.time.ns_per_min,
-        .second => std.time.ns_per_s,
-        .millisecond => std.time.ns_per_ms,
-        .microsecond => std.time.ns_per_us,
-        .nanosecond => 1,
+        inline .hour, .minute, .second, .millisecond, .microsecond, .nanosecond => |clock| length: {
+            const one: aegis.units.Duration(@field(aegis.units.Unit, @tagName(clock)), u64) = .fromRaw(1);
+            break :length one.convert(.nanosecond, u128, .exact).raw();
+        },
         .year, .month, .week, .day => aegis.assert.never("a date unit takes no fraction"),
     };
     // Under a billion times an hour of nanoseconds: far inside a u128.
+    const billion = 1_000_000_000;
     const scaled = billionths * length;
-    if (scaled % std.time.ns_per_s != 0) return error.Inexact;
+    if (scaled % billion != 0) return error.Inexact;
     // Under the unit, so it reaches only the units below it.
-    var rest: FractionNs = .fromRaw(scaled / std.time.ns_per_s);
+    var rest: FractionNs = .fromRaw(scaled / billion);
     if (unit == .hour) {
         const minutes = rest.convert(.minute, u64, .down) catch aegis.assert.never("a fraction of an hour is under 60 minutes");
         f.minutes = minutes.raw();

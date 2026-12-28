@@ -229,5 +229,5 @@ const pattern_rejections = [_][]const u8{
     "the pattern \"%F %T %Z\" at byte 6: expected a directive that can be read: an abbreviation names no zone",
     "this pattern only writes: make it a Pattern(T, .both) to read by it",
     "a zoned value's zone is looked up in a Database: read it by readZoned",
-    "only a Zoned is read by readZoned: read a ",
+    "only a Zoned is read by readZoned: read a Date by read",
 };

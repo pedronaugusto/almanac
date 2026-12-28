@@ -457,7 +457,7 @@ fn listDirectory(io: Io, dir: Io.Dir, parent: []const u8, found: *Listing, benea
     var entries = open.iterate();
     while (entries.next(io) catch |err| return readError(err)) |entry| {
         var buffer: [255]u8 = undefined;
-        const name = std.mem.print(&buffer, "{s}{s}{s}", .{ parent, if (parent.len == 0) "" else "/", entry.name }) catch continue;
+        const name = std.mem.print(&buffer, "{s}{s}{s}", .{ parent, if (parent.len == 0) "" else "/", entry.name }) catch continue; // glint-ignore: Z026 -- no zone has a name this long
         if (!validName(name) or secondCopy(name)) continue;
         switch (entry.kind) {
             .directory => try beneath.add(name),

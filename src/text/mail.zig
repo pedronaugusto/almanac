@@ -141,7 +141,7 @@ fn zone(in: *Cursor, spaced: bool) ParseError!?Offset {
         const seconds = 3600 * hours + 60 * minutes;
         if (minutes <= 59) if (Offset.init(sign * seconds)) |offset| {
             return if (sign < 0 and seconds == 0) null else offset;
-        } else |_| {};
+        } else |_| {}; // glint-ignore: Z026 -- refused below, as a zone of 60 minutes is
         in.at = start;
         return in.fail("a zone under 26 hours, its minutes under 60");
     }
