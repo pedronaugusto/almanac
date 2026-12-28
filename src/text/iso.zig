@@ -6,8 +6,8 @@ const std = @import("std");
 const aegis = @import("aegis");
 const units = @import("../units.zig");
 const calendar = @import("../calendar.zig");
+const Cursor = @import("Cursor.zig");
 const Offset = units.Offset;
-const Untrusted = aegis.input.Untrusted([]const u8);
 
 /// A date read and checked: its day against its month, its year in almanac's range.
 pub const CivilDate = struct { year: i16, month: u8, day: u8 };
@@ -41,16 +41,8 @@ fn toNs(d: anytype) OffsetNs {
 /// A fraction of a duration's unit, in nanoseconds.
 const FractionNs = aegis.units.Duration(.nanosecond, u128);
 
-/// `Invalid`: the text is not what was asked for; `Diagnostics` says where and what was expected.
-pub const ParseError = error{Invalid};
-
-/// Where a reading stopped and what it expected there, written when a text is refused.
-pub const Diagnostics = struct {
-    /// The byte the reading stopped at.
-    offset: usize = 0,
-    /// Static text: it borrows nothing.
-    expected: []const u8 = "",
-};
+pub const ParseError = Cursor.ParseError;
+pub const Diagnostics = Cursor.Diagnostics;
 
 pub const Options = struct {
     /// An annotation of a key almanac does not know (`[foo=bar]`): passed over, or refused. A
@@ -97,156 +89,73 @@ pub fn refuse(options: Options, offset: usize, expected: []const u8) ParseError 
 }
 
 const Reader = struct {
-    /// Whatever the caller was given: read byte by byte here, each checked as it is read.
-    text: Untrusted,
-    at: usize = 0,
+    in: Cursor,
     options: Options,
     /// Whether the value read has a calendar (a date does; a time or an instant does not).
     check_calendar: bool = true,
 
-    fn fail(r: *Reader, expected: []const u8) ParseError {
-        if (r.options.diagnostics) |d| d.* = .{ .offset = r.at, .expected = expected };
-        return error.Invalid;
-    }
-
-    fn bytes(r: *const Reader) []const u8 {
-        return r.text.readForParse();
-    }
-
-    fn peek(r: *const Reader) ?u8 {
-        return if (r.at < r.bytes().len) r.bytes()[r.at] else null;
-    }
-
-    fn atEnd(r: *const Reader) bool {
-        return r.at == r.bytes().len;
-    }
-
-    fn eat(r: *Reader, c: u8) bool {
-        if (r.peek() != c) return false;
-        r.at += 1;
-        return true;
-    }
-
-    fn eatAny(r: *Reader, cs: []const u8) bool {
-        const c = r.peek() orelse return false;
-        if (std.mem.findScalar(u8, cs, c) == null) return false;
-        r.at += 1;
-        return true;
-    }
-
-    fn isDigit(r: *const Reader, ahead: usize) bool {
-        return r.at + ahead < r.bytes().len and std.ascii.isDigit(r.bytes()[r.at + ahead]);
-    }
-
-    /// Exactly `n` digits.
-    fn digits(r: *Reader, n: usize, expected: []const u8) ParseError!u32 {
-        var v: u32 = 0;
-        for (0..n) |_| {
-            const c = r.peek() orelse return r.fail(expected);
-            if (!std.ascii.isDigit(c)) return r.fail(expected);
-            v = v * 10 + (c - '0');
-            r.at += 1;
-        }
-        return v;
-    }
-
-    /// One or more digits, as a u64.
-    fn integer(r: *Reader) ParseError!u64 {
-        var v: u64 = 0;
-        var count: usize = 0;
-        while (r.peek()) |c| {
-            if (!std.ascii.isDigit(c)) break;
-            v = std.math.mul(u64, v, 10) catch return r.fail("a smaller number");
-            v = std.math.add(u64, v, c - '0') catch return r.fail("a smaller number");
-            count += 1;
-            r.at += 1;
-        }
-        if (count == 0) return r.fail("a digit");
-        return v;
-    }
-
-    /// A sign: `+` or `-` (Temporal no longer reads U+2212 MINUS SIGN as one).
-    fn sign(r: *Reader) ?i2 {
-        if (r.eat('+')) return 1;
-        if (r.eat('-')) return -1;
-        return null;
-    }
-
-    /// A decimal fraction after `.` or `,`: one to nine digits, as nanoseconds.
-    fn fraction(r: *Reader) ParseError!?u32 {
-        if (!r.eatAny(".,")) return null;
-        var ns: u32 = 0;
-        var count: usize = 0;
-        while (r.peek()) |c| {
-            if (!std.ascii.isDigit(c)) break;
-            if (count == 9) return r.fail("at most nine fractional digits");
-            ns = ns * 10 + (c - '0');
-            count += 1;
-            r.at += 1;
-        }
-        if (count == 0) return r.fail("a fractional digit");
-        while (count < 9) : (count += 1) ns *= 10;
-        return ns;
+    fn init(text: []const u8, options: Options) Reader {
+        return .{ .in = .init(text, options.diagnostics), .options = options };
     }
 
     fn date(r: *Reader) ParseError!CivilDate {
         var y: i32 = undefined;
-        if (r.sign()) |s| {
-            const v: i32 = @intCast(try r.digits(6, "six year digits after a sign"));
-            if (s < 0 and v == 0) return r.fail("a year other than -000000");
+        if (r.in.sign()) |s| {
+            const v: i32 = @intCast(try r.in.digits(6, "six year digits after a sign"));
+            if (s < 0 and v == 0) return r.in.fail("a year other than -000000");
             y = s * v;
-        } else y = @intCast(try r.digits(4, "a four-digit year"));
-        const extended = r.eat('-');
-        const m = try r.digits(2, "a two-digit month");
-        if (extended and !r.eat('-')) return r.fail("'-' before the day");
-        const d = try r.digits(2, "a two-digit day");
-        if (y < -9999 or y > 9999) return r.fail("a year from -9999 to 9999");
-        if (m < 1 or m > 12 or d < 1 or d > calendar.daysInMonth(y, m)) return r.fail("a day of that month");
+        } else y = @intCast(try r.in.digits(4, "a four-digit year"));
+        const extended = r.in.eat('-');
+        const m = try r.in.digits(2, "a two-digit month");
+        if (extended and !r.in.eat('-')) return r.in.fail("'-' before the day");
+        const d = try r.in.digits(2, "a two-digit day");
+        if (y < -9999 or y > 9999) return r.in.fail("a year from -9999 to 9999");
+        if (m < 1 or m > 12 or d < 1 or d > calendar.daysInMonth(y, m)) return r.in.fail("a day of that month");
         return .{ .year = @intCast(y), .month = @intCast(m), .day = @intCast(d) };
     }
 
     /// `HH[:MM[:SS[.f]]]` or `HH[MM[SS[.f]]]`; a second of 60 is read as 59.
     fn time(r: *Reader) ParseError!CivilTime {
-        const h = try r.digits(2, "a two-digit hour");
+        const h = try r.in.digits(2, "a two-digit hour");
         var m: u32 = 0;
         var s: u32 = 0;
         var ns: u32 = 0;
-        const extended = r.peek() == ':';
-        if ((extended and r.isDigit(1)) or (!extended and r.isDigit(0))) {
-            if (extended) r.at += 1;
-            m = try r.digits(2, "a two-digit minute");
-            if ((extended and r.peek() == ':' and r.isDigit(1)) or (!extended and r.isDigit(0))) {
-                if (extended) r.at += 1;
-                s = try r.digits(2, "a two-digit second");
-                ns = (try r.fraction()) orelse 0;
+        const extended = r.in.peek() == ':';
+        if ((extended and r.in.isDigit(1)) or (!extended and r.in.isDigit(0))) {
+            if (extended) r.in.at += 1;
+            m = try r.in.digits(2, "a two-digit minute");
+            if ((extended and r.in.peek() == ':' and r.in.isDigit(1)) or (!extended and r.in.isDigit(0))) {
+                if (extended) r.in.at += 1;
+                s = try r.in.digits(2, "a two-digit second");
+                ns = (try r.in.fraction(".,")) orelse 0;
             }
         }
         if (s == 60) s = 59;
-        if (h > 23 or m > 59 or s > 59) return r.fail("an hour to 23, a minute and second to 59");
+        if (h > 23 or m > 59 or s > 59) return r.in.fail("an hour to 23, a minute and second to 59");
         return .{ .hour = @intCast(h), .minute = @intCast(m), .second = @intCast(s), .nanosecond = ns };
     }
 
     /// `Z`, or `±HH[:MM[:SS[.f]]]` (or basic), to the nanosecond.
     fn offset(r: *Reader) ParseError!?WrittenOffset {
-        if (r.eatAny("Zz")) return .z;
-        const s = r.sign() orelse return null;
-        const h = try r.digits(2, "a two-digit offset hour");
+        if (r.in.eatAny("Zz")) return .z;
+        const s = r.in.sign() orelse return null;
+        const h = try r.in.digits(2, "a two-digit offset hour");
         var m: u32 = 0;
         var sec: u32 = 0;
         var ns: u32 = 0;
         var seconds = false;
-        const extended = r.peek() == ':';
-        if ((extended and r.isDigit(1)) or (!extended and r.isDigit(0))) {
-            if (extended) r.at += 1;
-            m = try r.digits(2, "two offset minute digits");
-            if ((extended and r.peek() == ':' and r.isDigit(1)) or (!extended and r.isDigit(0))) {
-                if (extended) r.at += 1;
-                sec = try r.digits(2, "two offset second digits");
+        const extended = r.in.peek() == ':';
+        if ((extended and r.in.isDigit(1)) or (!extended and r.in.isDigit(0))) {
+            if (extended) r.in.at += 1;
+            m = try r.in.digits(2, "two offset minute digits");
+            if ((extended and r.in.peek() == ':' and r.in.isDigit(1)) or (!extended and r.in.isDigit(0))) {
+                if (extended) r.in.at += 1;
+                sec = try r.in.digits(2, "two offset second digits");
                 seconds = true;
-                ns = (try r.fraction()) orelse 0;
+                ns = (try r.in.fraction(".,")) orelse 0;
             }
         }
-        if (h > 23 or m > 59 or sec > 59) return r.fail("an offset hour to 23, minute and second to 59");
+        if (h > 23 or m > 59 or sec > 59) return r.in.fail("an offset hour to 23, minute and second to 59");
         // Under a day: no part of it overflows an i128.
         var total: OffsetNs = .fromRaw(ns);
         for ([_]OffsetNs{
@@ -263,41 +172,42 @@ const Reader = struct {
         var first = true;
         var calendars: usize = 0;
         var critical_calendar = false;
-        while (r.eat('[')) : (first = false) {
-            const critical = r.eat('!');
-            const close = std.mem.findScalarPos(u8, r.bytes(), r.at, ']') orelse return r.fail("']'");
-            const body = r.bytes()[r.at..close];
+        while (r.in.eat('[')) : (first = false) {
+            const critical = r.in.eat('!');
+            const close = std.mem.findScalarPos(u8, r.in.bytes(), r.in.at, ']') orelse return r.in.fail("']'");
+            const body = r.in.bytes()[r.in.at..close];
             if (std.mem.findScalar(u8, body, '=')) |eq| {
                 const key = body[0..eq];
                 const value = body[eq + 1 ..];
-                if (!validKey(key) or !validValue(value)) return r.fail("an annotation key=value");
+                if (!validKey(key) or !validValue(value)) return r.in.fail("an annotation key=value");
                 if (std.mem.eql(u8, key, "u-ca")) {
                     calendars += 1;
                     critical_calendar = critical_calendar or critical;
                     // The first names the calendar; a type with none (a time, an instant) reads past it.
-                    if (calendars == 1 and r.check_calendar and !std.ascii.eqlIgnoreCase(value, "iso8601")) return r.fail("the ISO 8601 calendar");
+                    if (calendars == 1 and r.check_calendar and !std.ascii.eqlIgnoreCase(value, "iso8601")) return r.in.fail("the ISO 8601 calendar");
                 } else if (critical or r.options.unknown_annotations == .refuse) {
-                    return r.fail("an annotation almanac knows");
+                    return r.in.fail("an annotation almanac knows");
                 }
             } else {
-                if (!first or out.zone != null) return r.fail("one time zone annotation, first");
+                if (!first or out.zone != null) return r.in.fail("one time zone annotation, first");
                 out.zone = try zoneAnnotation(r, body);
             }
-            r.at = close + 1;
+            r.in.at = close + 1;
         }
-        if (calendars > 1 and critical_calendar) return r.fail("one critical calendar annotation");
+        if (calendars > 1 and critical_calendar) return r.in.fail("one critical calendar annotation");
     }
 
     /// The time zone `body` names, which starts where the reader is.
     fn zoneAnnotation(r: *Reader, body: []const u8) ParseError!ZoneAnnotation {
         if (body.len > 0 and (body[0] == '+' or body[0] == '-')) {
             // The same text, ending where the annotation does: an offset in it is one in the text.
-            var inner: Reader = .{ .text = .init(r.bytes()[0 .. r.at + body.len]), .at = r.at, .options = r.options };
-            const o = (try inner.offset()) orelse return r.fail("an offset");
-            if (!inner.atEnd() or o.numeric.seconds) return r.fail("an offset to the minute");
+            var inner: Reader = .init(r.in.bytes()[0 .. r.in.at + body.len], r.options);
+            inner.in.at = r.in.at;
+            const o = (try inner.offset()) orelse return r.in.fail("an offset");
+            if (!inner.in.atEnd() or o.numeric.seconds) return r.in.fail("an offset to the minute");
             return .{ .offset = o.whole().? };
         }
-        if (!validZoneName(body)) return r.fail("a time zone name");
+        if (!validZoneName(body)) return r.in.fail("a time zone name");
         return .{ .name = body };
     }
 };
@@ -341,14 +251,15 @@ pub fn dateTimeNoCalendar(text: []const u8, options: Options) ParseError!DateTim
 }
 
 fn dateTimeOf(text: []const u8, options: Options, check_calendar: bool) ParseError!DateTimeText {
-    var r: Reader = .{ .text = .init(text), .options = options, .check_calendar = check_calendar };
+    var r: Reader = .init(text, options);
+    r.check_calendar = check_calendar;
     var out: DateTimeText = .{ .date = try r.date() };
-    if (r.eatAny("Tt ")) {
+    if (r.in.eatAny("Tt ")) {
         out.time = try r.time();
         out.offset = try r.offset();
     }
     try r.annotations(&out);
-    if (!r.atEnd()) return r.fail("the end of the text");
+    if (!r.in.atEnd()) return r.in.fail("the end of the text");
     return out;
 }
 
@@ -365,15 +276,16 @@ pub fn timeOfDay(text: []const u8, options: Options) ParseError!CivilTime {
         if (dt.offset != null and dt.offset.? == .z) return refuse(options, text.len, "no 'Z' on a civil value");
         return t;
     }
-    var r: Reader = .{ .text = .init(text), .options = options, .check_calendar = false };
-    const designated = r.eatAny("Tt");
-    if (!designated and ambiguous(text)) return r.fail("'T' before a time that reads as a date too");
+    var r: Reader = .init(text, options);
+    r.check_calendar = false;
+    const designated = r.in.eatAny("Tt");
+    if (!designated and ambiguous(text)) return r.in.fail("'T' before a time that reads as a date too");
     var out: DateTimeText = .{ .date = .{ .year = 1970, .month = 1, .day = 1 } };
     const t = try r.time();
     out.offset = try r.offset();
-    if (out.offset != null and out.offset.? == .z) return r.fail("no 'Z' on a civil value");
+    if (out.offset != null and out.offset.? == .z) return r.in.fail("no 'Z' on a civil value");
     try r.annotations(&out);
-    if (!r.atEnd()) return r.fail("the end of the text");
+    if (!r.in.atEnd()) return r.in.fail("the end of the text");
     return t;
 }
 
@@ -415,43 +327,43 @@ fn daysIn(month: u32) u32 {
 /// then `T` and hours, minutes and seconds, each optional but one required; the last given may have
 /// a fraction of up to nine digits, carried into the units below it.
 pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
-    var r: Reader = .{ .text = .init(text), .options = options };
-    const negative = (r.sign() orelse 1) < 0;
-    if (!r.eatAny("Pp")) return r.fail("'P'");
+    var r: Reader = .init(text, options);
+    const negative = (r.in.sign() orelse 1) < 0;
+    if (!r.in.eatAny("Pp")) return r.in.fail("'P'");
     var f: DurationText = .{ .negative = negative };
     var any = false;
     var fraction_ns: ?u64 = null;
     var fraction_unit: u8 = 0;
     const date_units = "YMWD";
     var next_date: usize = 0;
-    while (r.isDigit(0)) {
-        const v = try r.integer();
-        const ns = try r.fraction();
-        const c = std.ascii.toUpper(r.peek() orelse return r.fail("a unit"));
-        const index = std.mem.findScalarPos(u8, date_units, next_date, c) orelse return r.fail("Y, M, W or D in order");
-        if (ns != null) return r.fail("no fraction on a date unit");
-        r.at += 1;
+    while (r.in.isDigit(0)) {
+        const v = try r.in.integer(u64);
+        const ns = try r.in.fraction(".,");
+        const c = std.ascii.toUpper(r.in.peek() orelse return r.in.fail("a unit"));
+        const index = std.mem.findScalarPos(u8, date_units, next_date, c) orelse return r.in.fail("Y, M, W or D in order");
+        if (ns != null) return r.in.fail("no fraction on a date unit");
+        r.in.at += 1;
         next_date = index + 1;
         any = true;
         switch (c) {
-            'Y' => f.years = std.math.cast(u32, v) orelse return r.fail("years below 2^32"),
-            'M' => f.months = std.math.cast(u32, v) orelse return r.fail("months below 2^32"),
-            'W' => f.weeks = std.math.cast(u32, v) orelse return r.fail("weeks below 2^32"),
+            'Y' => f.years = std.math.cast(u32, v) orelse return r.in.fail("years below 2^32"),
+            'M' => f.months = std.math.cast(u32, v) orelse return r.in.fail("months below 2^32"),
+            'W' => f.weeks = std.math.cast(u32, v) orelse return r.in.fail("weeks below 2^32"),
             'D' => f.days = v,
             else => aegis.assert.never("the letter was found among the date units"),
         }
     }
-    if (r.eatAny("Tt")) {
+    if (r.in.eatAny("Tt")) {
         const time_units = "HMS";
         var next_time: usize = 0;
         var any_time = false;
-        while (r.isDigit(0)) {
-            if (fraction_ns != null) return r.fail("nothing after a fractional unit");
-            const v = try r.integer();
-            const ns = try r.fraction();
-            const c = std.ascii.toUpper(r.peek() orelse return r.fail("a unit"));
-            const index = std.mem.findScalarPos(u8, time_units, next_time, c) orelse return r.fail("H, M or S in order");
-            r.at += 1;
+        while (r.in.isDigit(0)) {
+            if (fraction_ns != null) return r.in.fail("nothing after a fractional unit");
+            const v = try r.in.integer(u64);
+            const ns = try r.in.fraction(".,");
+            const c = std.ascii.toUpper(r.in.peek() orelse return r.in.fail("a unit"));
+            const index = std.mem.findScalarPos(u8, time_units, next_time, c) orelse return r.in.fail("H, M or S in order");
+            r.in.at += 1;
             next_time = index + 1;
             any_time = true;
             switch (c) {
@@ -465,11 +377,11 @@ pub fn duration(text: []const u8, options: Options) ParseError!DurationText {
                 fraction_unit = c;
             }
         }
-        if (!any_time) return r.fail("a time unit after 'T'");
+        if (!any_time) return r.in.fail("a time unit after 'T'");
         any = true;
     }
-    if (!any) return r.fail("a unit");
-    if (!r.atEnd()) return r.fail("the end of the text");
+    if (!any) return r.in.fail("a unit");
+    if (!r.in.atEnd()) return r.in.fail("the end of the text");
     if (fraction_ns) |n| {
         // A fraction of the unit, in nanoseconds of it, then split into the units below.
         const scale: u128 = switch (fraction_unit) {
