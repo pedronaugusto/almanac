@@ -9,21 +9,24 @@ invariant or a decision changes.
 ## Scope
 
 In: instants, civil dates and times, offsets, zones (UTC, fixed offsets, TZif files, POSIX TZ strings,
-an embedded copy of the IANA database), zoned times, spans with Temporal's semantics, RFC 3339, RFC
-9557 and ISO 8601 text both ways, and RFC 3339's strict grammar checks (JSON Schema's formats live
-with the grammar's owner).
+an embedded copy of the IANA database), zoned times, spans with Temporal's semantics, year-months and
+month-days, series of dates, RFC 3339, RFC 9557 and ISO 8601 text both ways, patterns in `strftime`'s
+directives both ways, mail's and HTTP's dates, spans in words, and RFC 3339's strict grammar checks (JSON
+Schema's formats live with the grammar's owner).
 
 Out, by decision:
 
-- Non-ISO calendars and locale formatting (month names, CLDR patterns): CLDR's domain, a data
-  dependency the size of a dictionary.
+- Non-ISO calendars, and the names and usual patterns of other languages: CLDR's domain, a data
+  dependency the size of a dictionary. English is built in, and a pattern takes any other language's names
+  from its caller (§ Patterns).
 - Leap seconds: almanac counts POSIX time, as Temporal, jiff, Go and java.time do.
-- HTTP dates, ASN.1 times and git's date grammar: each is its protocol's grammar and stays with it.
+- ASN.1 times and git's date grammar: each is its protocol's grammar and stays with it. The dates of mail
+  and HTTP are here: one form serves many protocols, and reading them right is calendar work.
+- Recurrence rules (iCalendar's RRULE): a language of its own. A series here is a start and a span.
 - Monotonic time and timers: `std.Io`'s clocks and aegis's instants.
 
-Not there yet: `strftime`-style patterns, with jiff's `strtime` as the model.
-
-Everything but the zone database (`Database`, `System`, and `text.parseZoned`, which asks one for its zone) is
+Everything but the zone database (`Database`, `System`, and `text.parseZoned` and a `Zoned` pattern's `read`, which
+ask one for their zone) is
 bounded work with no allocation and no `Io`, but for two functions: `TimeZone.fromTzif` copies a file's tables into the
 allocator it is given, which `free` returns them to, and `now` reads the real clock through the caller's `Io`. There is
 no global database and no lazy global: a program that wants one zone for its life loads it once and keeps the handle.
@@ -34,10 +37,11 @@ Nothing recurses; the zic compiler in `tools/` is not shipped.
 [ci/layers.zig](../ci/layers.zig) checks the production import graph, lowest first: the vocabulary
 (`units.zig`: ranged fields, `Offset`, units, rounding modes, policies and errors), the kernels
 (`calendar.zig`, the calendar's conversions; `round.zig`, rounding), the arithmetic (`arithmetic.zig`,
-Temporal's abstract operations over plain records), the span (`Span.zig`), the civil values (`Date.zig`,
-`Time.zig`, `DateTime.zig`), instants (`instant.zig`), the zone's sources (`zone/posix.zig`, `zone/tzif.zig`, which sit beneath the
-arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), the zone database (`Database.zig`), the machine's database (`System.zig`), text (`text.zig`; beneath it, with the kernels, `text/iso.zig`,
-the reader, `text/write.zig`, the writers, and `text/strict.zig`), and the root.
+Temporal's abstract operations over plain records), the span (`Span.zig`) and the series (`series.zig`), the civil values (`Date.zig`,
+`Time.zig`, `DateTime.zig`, `YearMonth.zig`, `MonthDay.zig`), the pattern's walk, writer and reader (`pattern/`), instants (`instant.zig`), the zone's sources (`zone/posix.zig`, `zone/tzif.zig`, which sit beneath the
+arithmetic beside the kernels), the zone (`TimeZone.zig`), resolution (`resolve.zig`), zoned values (`Zoned.zig`), the zone database (`Database.zig`), the machine's database (`System.zig`), text (`text.zig`; beneath it, with the kernels, `text/Cursor.zig`, a place in a text, `text/iso.zig`,
+the reader, `text/write.zig`, the writers, `text/words.zig`, `text/Names.zig` and `text/strict.zig`, and above the instants `text/http.zig` and
+`text/mail.zig`), patterns (`pattern.zig`), and the root.
 Arithmetic in a zone reaches the zone through `arithmetic.Zone`, two functions (the wall clock at an
 instant, and a wall clock's instant under `compatible`), since the zone sits above the arithmetic. The span sits beneath the types it is added to, so what gives its
 calendar units a length (`Span.RelativeTo`) holds their records and is made by them (`Date.relativeTo`).
@@ -93,6 +97,29 @@ almanac's arithmetic is Temporal's, transcribed from its abstract operations in 
   NudgeToCalendarUnit moves its window on by an increment where a constrained month's end leaves the
   destination past the window's end (a year from February 29). `Time` has Temporal's `PlainTime`
   arithmetic (wrapping at midnight) and rounding; `DateTime` rounds with its carry into the date.
+
+## Weekdays, months and series
+
+`Date.next` and `Date.previous` give the nearest date of a weekday past the date itself, `nextOrSame` and
+`previousOrSame` the date itself where it is one. `Date.fromIsoWeek` is `isoWeek` and `weekday` turned round; week 53
+is refused in a week-year without one.
+
+`YearMonth` (Temporal's `PlainYearMonth`: a card's expiry, a month's bill) is where everything about one month is:
+its first and last date, its nth weekday (counted from the end where negative; a fifth that is not there is
+refused, never the next month's), a date in it. A date reaches them by `YearMonth.of(date)`, so there is no second
+set on `Date`. Its arithmetic is in years and months alone; a smaller unit is refused rather than rounded away.
+`MonthDay` (`PlainMonthDay`: a birthday) has no arithmetic; `inYear` makes it a date, and February 29 in a common year
+is constrained or refused as the caller says. Their text is Temporal's: `2026-11`, `11-13` (`--11-13` is read too).
+
+A series (`every` on `Date`, `DateTime` and `Zoned`) is a start and a span: its nth member is the start plus n
+times the span, never the member before plus the span, which would stay on the 28th once February had been
+passed. It allocates nothing and ends at the calendar's edge. What has no plain answer is the caller's choice, in the words
+used elsewhere: `Overflow` for a day the month lacks, `Disambiguation` for a wall clock the zone skips or repeats. Under
+`.reject` such a member is an error from `next`, and the series goes on past it, so a caller that wants to pass over
+it does. Days and larger units of a zoned series are the wall clock's, hours and smaller the timeline's, as in
+`Zoned.add`. `skipTo` finds the first member at or past a value by bisection, members being in order, so the next
+one after now costs the same from a start long ago. A span of no length is refused, and for a `Date` one with
+hours or smaller.
 
 ## Instants
 
@@ -218,6 +245,13 @@ same byte for byte. A program carries it only where it names `almanac.tzdb`, as 
 that reads only the system's files compiles none of it. `Database` reads it where the system has no
 such zone, or where it is the only source given.
 
+`Database.names` lists the zones the sources have, sorted, each once: the embedded data's names and, beneath
+`zoneinfo`, every file that begins as a TZif file does, links followed by the rule a lookup follows. The trees `posix`
+and `right` and the files `posixrules` and `localtime` hold the same zones again and are passed over. It reads the
+directory on each call, up to the caller's count of names. A name stays its exact spelling; `ZoneNames.find` gives the
+listed spelling of a name in any case, so a user's `europe/lisbon` becomes the one name the cache knows.
+`Embedded.names` walks the embedded names with no allocation.
+
 ## Windows
 
 Windows has no zoneinfo: a program there names its zones' source as the embedded data
@@ -258,6 +292,52 @@ bounds on a span.
 Writing is Temporal's: four-digit years (six and a sign outside 0000 to 9999), the fraction's trailing
 zeros left off, a zoned value's offset rounded to the minute and its zone's name or fixed offset in
 brackets, durations with the seconds and smaller units as one fraction and `PT0S` for zero.
+
+**Spans in words** (`text/words.zig`): `2h 30m`, `1 year, 2 months`, `3 days ago`. `Span.fromWords` reads them and
+`Span.words` writes them, short or long; both keep every field, so a span comes back as it was. Each word names one
+of the span's own units, so a month stays a calendar unit and an hour a length, and what may be done with each is the
+span's to say, as for ISO 8601's text. Units go from large to small, each once; only the last may have a fraction, and
+only a unit of fixed length on the clock (the hour and below), exact to the nanosecond. Refused because it has two
+meanings: a lone `M`, and a comma as the decimal point (`1,000 hours`). `2:30` is a time of day here, and no span.
+The words are English: another language's need its plural rules, so the whole phrase is for a package of language data.
+
+**Mail and HTTP** (`text/mail.zig`, `text/http.zig`). `text.http` writes RFC 9110's IMF-fixdate and reads its three forms, names
+and `GMT` in any case as RFC 9111 §4.2 asks of a cache. The two-digit year of the RFC 850 form is the last such year not
+more than 50 years ahead of `now`, which the caller gives (RFC 9110 §5.6.7). `text.mail` writes RFC 5322's date-time
+and reads it with section 4.3's obsolete forms: comments and folding anywhere, two- and three-digit years, zones by
+name. The RFC's own words decide what is ambiguous: 00 to 49 are 2000 to 2049, other short years add 1900; a
+military letter, or a name the RFC does not list, is `-0000`, a time in UTC whose zone is not known. So a mail date is read as an instant and
+an offset that may be null, and null is written `-0000`. A weekday that is not the date's is refused, or
+passed over by option.
+
+## Patterns
+
+`Pattern(T, use)` is a pattern for one type: the directives are `strftime`'s, with the flags `-`, `_` and `0`, and
+jiff's additions for fractions (`%f`, `%.3f`), offsets (`%:z`) and zone names (`%Q`). `T` is `Date`, `Time`, `DateTime`,
+`Timestamp`, `Zoned`, `YearMonth` or `MonthDay`; `use` is `.write`, or `.both` for one that reads too. What is checked is checked once, when the pattern is made:
+its grammar, that `T` has each field it names, and, for `.both`, that its fields together give a whole `T`
+(a month and day without a year give no `Date`). `literal` does this at compile time and `init` at run time, by the same function, so a
+pattern from a settings file and one in the source are the same thing afterwards, and writing and reading have no
+error for a bad pattern.
+
+There is one grammar and one walk over it (`pattern/items.zig`): the writer (`pattern/write.zig`) and the reader
+(`pattern/read.zig`) are each one switch over its fields. The text is walked in place each time: a pattern is a slice and a
+set of the fields it names, with no allocation and no bound on its length. The reader is as strict as the
+writer is exact: `%Y` takes four digits (`26` is no year 26), `%-Y` fewer; other numbers may lack their leading zeros, and white
+space matches any run of it, or none, as in `strptime`. Fields that say one thing twice must agree: the weekday with the date, `%p` with
+`%H`. A two-digit year without a century is POSIX's: 69 to 99 are 1969 to 1999, 00 to 68 are 2000 to 2068.
+
+`%Z` is written and not read: an abbreviation is no zone (`CST` is three). `%c`, `%x`, `%X` and `%r` are refused: what they
+mean is a language's choice. There is no upper-case flag: letters past ASCII need tables almanac has not, and names can be handed in
+as they should be written.
+
+**Names** are the caller's to give. `Names` holds the months, the weekdays and the halves of the day, each whole and short, and the months'
+stand-alone forms (`%OB`, for a language that declines a month beside its day); `Names.english` is the default of `WriteOptions.names` and
+`ReadOptions.names`. Nothing else in a pattern depends on a language, so a package of language data gives almanac two things and
+almanac needs none of its types: a `Names` it fills from its tables, and a pattern's text for `init` (its own
+`d 'de' MMMM` turned into `%-d de %B`). What such data has that `Names` has no place for yet (other digits, more
+periods of the day) is a field with a default, and no caller changes. Names are read in any case of the ASCII
+letters and otherwise byte for byte, the longest that fits; one that two months share is refused.
 
 ## Validation
 
