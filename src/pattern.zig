@@ -30,6 +30,8 @@
 const std = @import("std");
 const aegis = @import("aegis");
 const units = @import("units.zig");
+const arithmetic = @import("arithmetic.zig");
+const rounding = @import("round.zig");
 const instant = @import("instant.zig");
 const resolve = @import("resolve.zig");
 const Date = @import("Date.zig");
@@ -169,7 +171,8 @@ pub fn Pattern(comptime T: type, comptime use: Use) type {
 
         /// The `Zoned` a text holds, its zone from `db`: `%Q`'s name, or an offset for a zone of that offset. An
         /// offset read beside it is weighed as `options.offset` says, matched to the minute where it was
-        /// written to the minute, and `Z` takes the wall clock as UTC's: as `text.parseZoned`.
+        /// written to the minute, and `Z` takes the wall clock as UTC's: as `text.parseZoned`. Beside `%s`, which is
+        /// the instant already, an offset is the zone's own or `OffsetConflict` under `.reject`, and otherwise passed over.
         pub fn readZoned(p: Self, db: *Database, io: std.Io, text: []const u8, options: ReadZonedOptions) text_reading.ParseZonedError!text_reading.ParsedZoned {
             comptime if (use == .write) @compileError("this pattern only writes: make it a Pattern(T, .both) to read by it");
             comptime if (T != Zoned) @compileError("only a Zoned is read by readZoned: read a " ++ @typeName(T) ++ " by read");
@@ -231,6 +234,14 @@ pub const Written = struct {
     }
 };
 
+/// Whether an offset written is a zone's own, which is matched to the minute where it was written to the minute.
+fn sameOffset(own: units.Offset, written: units.Offset, with_seconds: bool) bool {
+    if (own.eql(written)) return true;
+    if (with_seconds) return false;
+    const to_minute = rounding.toIncrementNs(own.nanoseconds(), arithmetic.length(.minute), .half_expand) catch return false;
+    return to_minute.eql(written.nanoseconds());
+}
+
 fn zonedBy(pattern: []const u8, db: *Database, io: std.Io, text: []const u8, options: ReadZonedOptions) text_reading.ParseZonedError!text_reading.ParsedZoned {
     var in: Cursor = .init(text, options.diagnostics);
     const fields = try reading.read(&in, pattern, .{ .names = options.names });
@@ -246,8 +257,15 @@ fn zonedBy(pattern: []const u8, db: *Database, io: std.Io, text: []const u8, opt
     errdefer zone.release();
     const tz = zone.get();
     if (counted) {
+        // The count is the instant; what is written beside it is what a clock at the offset beside it shows.
         const zoned = try Zoned.init(try fields.timestamp(&in), tz);
-        try fields.agree(&in, &(try writing.Parts.of(zoned)), options.weekday);
+        const written = fields.get(.offset) != null;
+        const same = !written or (!fields.zulu and sameOffset(zoned.offset, fields.offset(), fields.offset_seconds));
+        var parts = try writing.Parts.ofInstant(zoned.timestamp, if (same) zoned.offset else fields.offset());
+        // One written to the minute is the zone's with its seconds left out.
+        if (written) parts.offset = fields.offset();
+        try fields.agree(&in, &parts, options.weekday);
+        if (!same and !fields.zulu and options.offset == .reject) return error.OffsetConflict;
         return .{ .zoned = zoned, .zone = zone };
     }
     const at: resolve.Epoch = if (fields.zulu)

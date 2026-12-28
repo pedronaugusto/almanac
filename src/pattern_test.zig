@@ -235,6 +235,20 @@ test "zoned values read: the zone from a database, a gap, a fold and an offset b
     }
     // 784111777 seconds after 1970 is 08:49:37 UTC, five hours ahead of New York in November.
     try expectZoned(&db, "%s %Q", "784111777 America/New_York", .{}, "1994-11-06T03:49:37-05:00[America/New_York]");
+    // An offset beside the count is weighed as one beside a wall clock is, and `Z` contradicts no zone.
+    const counted = "%s %R%:z %Q";
+    try expectZoned(&db, counted, "784111777 03:49-05:00 America/New_York", .{}, "1994-11-06T03:49:37-05:00[America/New_York]");
+    try expectZoned(&db, counted, "784111777 08:49Z America/New_York", .{}, "1994-11-06T03:49:37-05:00[America/New_York]");
+    try expectZoned(&db, counted, "784111777 08:49+00:00 America/New_York", .{ .offset = .ignore }, "1994-11-06T03:49:37-05:00[America/New_York]");
+    // Until November 18, 1883 New York is at -4:56:02, which an offset to the minute writes -04:56: 12:00:00 UTC on
+    // January 1, 1880 (32872 days before 1970) is 07:03:58 there.
+    try expectZoned(&db, "%s %T%:z %Q", "-2840097600 07:03:58-04:56 America/New_York", .{}, "1880-01-01T07:03:58-04:56[America/New_York]");
+    const weighed = Pattern(Zoned, .both).literal(counted);
+    // `Z` is UTC's wall clock beside a zone within the minute of it too.
+    var near = try Pattern(Zoned, .both).literal("%s %T%:z %Q").readZoned(&db, testing.io, "0 00:00:00Z +00:00:20", .{});
+    near.release();
+    try testing.expectError(error.OffsetConflict, weighed.readZoned(&db, testing.io, "784111777 08:49+00:00 America/New_York", .{}));
+    try testing.expectError(error.Invalid, weighed.readZoned(&db, testing.io, "784111777 08:49-05:00 America/New_York", .{}));
 }
 
 test "a year and month, and a month and day" {
