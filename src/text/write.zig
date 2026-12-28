@@ -16,6 +16,7 @@ pub fn yearMonth(w: *Writer, year: i16, month: u8) Writer.Error!void {
     try w.print("-{d:0>2}", .{month});
 }
 
+/// A date: `2026-11-13`.
 pub fn date(w: *Writer, year: i16, month: u8, day: u8) Writer.Error!void {
     try yearMonth(w, year, month);
     try w.print("-{d:0>2}", .{day});

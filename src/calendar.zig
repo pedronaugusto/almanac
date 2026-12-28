@@ -109,6 +109,24 @@ pub fn daysFromIsoWeek(year: i64, week: u32, day: u32) i64 {
     return monday + 7 * (@as(i64, week) - 1) + day - 1;
 }
 
+/// The week of the year of its `day_of_year`th day (from 1), which is weekday `day`, where weeks begin on
+/// weekday `first`: the days before the year's first such day are week 0 (C's `%U` and `%W`).
+pub fn weekOfYear(day_of_year: u32, day: u32, first: u32) u32 {
+    // The days since the week began.
+    const since = (day + 7 - first) % 7;
+    return (day_of_year + 6 - since) / 7;
+}
+
+/// The day count of weekday `day` in a week of `weekOfYear`'s. A week the year has not, or a day of week 0
+/// that falls in the year before, lands outside it: the caller's to check, by `weekOfYear`.
+pub fn daysFromWeekOfYear(year: i64, week: u32, day: u32, first: u32) i64 {
+    const january_1 = daysFromCivilWide(year, 1, 1);
+    // January 1 is `since` days into its week; week 1 begins at the first week's start on or after it.
+    const since = @mod(january_1 + 3 + 1 - @as(i64, first), 7);
+    const week_1 = january_1 + @mod(-since, 7);
+    return week_1 + 7 * (@as(i64, week) - 1) + (day + 7 - first) % 7;
+}
+
 test "the kernels are evaluable at comptime" {
     comptime {
         std.debug.assert(daysFromCivil(1970, 1, 1) == 0);

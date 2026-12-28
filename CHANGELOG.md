@@ -22,6 +22,9 @@ follow [Semantic Versioning](https://semver.org/).
   clock a zone skips or repeats; `skipTo` goes on from the first member at or past a value.
 - `Database.names`: the zones a database's sources have, for a person to choose from, and `Database.ZoneNames.find`, which
   gives a name typed in any case the spelling `Database.zone` takes. `tzdb.names` lists the embedded data's alone.
+- `Pattern`: dates and times written and read by a pattern in `strftime`'s letters, for `Date`, `Time`, `DateTime`, `Timestamp`,
+  `Zoned`, `YearMonth` and `MonthDay`. `Pattern(T, use).literal` checks one at compile time and `init` one known at run time, by the
+  same check. Month and weekday names are `pattern.Names`, English unless the caller gives others.
 
 ### Changed
 

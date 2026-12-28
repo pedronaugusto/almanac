@@ -16,6 +16,8 @@ pub const resolve = @import("resolve.zig");
 pub const Database = @import("Database.zig");
 pub const System = @import("System.zig");
 pub const text = @import("text.zig");
+pub const pattern = @import("pattern.zig");
+pub const Pattern = pattern.Pattern;
 pub const Zone = Database.Zone;
 pub const ZoneError = Database.ZoneError;
 /// almanac's copy of the IANA time zone database, a `System`'s or a `Database`'s `embedded` source

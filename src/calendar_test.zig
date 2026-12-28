@@ -166,3 +166,21 @@ fn anyDay(_: void, case: *shakedown.Case) !void {
 test "fuzz: any day count's date counts back to it, as the independent derivation does" {
     try shakedown.check(testing.allocator, {}, anyDay, .{ .cases = 5000, .seed = 0xa1a });
 }
+
+test "weeks of the year from a Monday or a Sunday, counted day by day, and turned round" {
+    for ([_]u32{ 1, 7 }) |first| {
+        var year: i32 = 1999;
+        while (year <= 2030) : (year += 1) {
+            const january_1 = calendar.daysFromCivil(year, 1, 1);
+            var week: u32 = 0;
+            for (0..calendar.daysInYear(year)) |i| {
+                const day = january_1 + @as(i32, @intCast(i));
+                const weekday = calendar.weekday(day);
+                if (weekday == first) week += 1;
+                errdefer std.debug.print("{d} day {d}\n", .{ year, i + 1 });
+                try std.testing.expectEqual(week, calendar.weekOfYear(@intCast(i + 1), weekday, first));
+                try std.testing.expectEqual(day, calendar.daysFromWeekOfYear(year, week, weekday, first));
+            }
+        }
+    }
+}

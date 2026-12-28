@@ -321,11 +321,13 @@ pattern from a settings file and one in the source are the same thing afterwards
 error for a bad pattern.
 
 There is one grammar and one walk over it (`pattern/items.zig`): the writer (`pattern/write.zig`) and the reader
-(`pattern/read.zig`) are each one switch over its fields. The text is walked in place each time: a pattern is a slice and a
-set of the fields it names, with no allocation and no bound on its length. The reader is as strict as the
+(`pattern/read.zig`) are each one switch over its fields. The text is walked in place each time: a pattern is its text,
+borrowed, with no allocation and no bound on its length. The reader is as strict as the
 writer is exact: `%Y` takes four digits (`26` is no year 26), `%-Y` fewer; other numbers may lack their leading zeros, and white
-space matches any run of it, or none, as in `strptime`. Fields that say one thing twice must agree: the weekday with the date, `%p` with
-`%H`. A two-digit year without a century is POSIX's: 69 to 99 are 1969 to 1999, 00 to 68 are 2000 to 2068.
+space matches any run of it, or none, as in `strptime`. Fields that say one thing twice must agree, the weekday with the date, `%p` with
+`%H`: the value made of them is taken apart by the writer's own `Parts`, and each number read compared with it. A two-digit year without a
+century is POSIX's: 69 to 99 are 1969 to 1999, 00 to 68 are 2000 to 2068. A zoned value's fields are compared as they were read,
+before a gap moves the clock.
 
 `%Z` is written and not read: an abbreviation is no zone (`CST` is three). `%c`, `%x`, `%X` and `%r` are refused: what they
 mean is a language's choice. There is no upper-case flag: letters past ASCII need tables almanac has not, and names can be handed in

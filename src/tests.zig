@@ -9,6 +9,7 @@ test {
     _ = @import("span_test.zig");
     _ = @import("words_test.zig");
     _ = @import("series_test.zig");
+    _ = @import("pattern_test.zig");
     _ = @import("instant_test.zig");
     _ = @import("zone_test.zig");
     _ = @import("zoned_test.zig");
