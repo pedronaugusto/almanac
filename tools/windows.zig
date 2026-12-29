@@ -8,7 +8,7 @@ const Pair = struct { windows: []const u8, iana: []const u8 };
 
 fn attribute(element: []const u8, name: []const u8) ?[]const u8 {
     var needle: [32]u8 = undefined;
-    const key = std.fmt.bufPrint(&needle, " {s}=\"", .{name}) catch return null;
+    const key = std.mem.print(&needle, " {s}=\"", .{name}) catch return null;
     const at = std.mem.find(u8, element, key) orelse return null;
     const rest = element[at + key.len ..];
     const end = std.mem.findScalar(u8, rest, '"') orelse return null;

@@ -265,8 +265,8 @@ const Reader = struct {
         if (r.eat("-")) {
             const v = try r.unary();
             return switch (v) {
-                .number => |n| .{ .number = try std.fmt.allocPrint(r.a, "-{s}", .{n}) },
-                .bigint => |n| .{ .bigint = try std.fmt.allocPrint(r.a, "-{s}", .{n}) },
+                .number => |n| .{ .number = try r.a.print("-{s}", .{n}) },
+                .bigint => |n| .{ .bigint = try r.a.print("-{s}", .{n}) },
                 else => .unknown,
             };
         }
@@ -322,7 +322,7 @@ const Reader = struct {
                 // An arrow function's parameters, or a name.
                 if (r.is("=>")) {
                     r.at += 1;
-                    r.skipArrowBody();
+                    try r.skipArrowBody();
                     return .unknown;
                 }
                 return r.lookup(t.text);
@@ -335,7 +335,7 @@ const Reader = struct {
                     r.skipBalanced();
                     if (r.is("=>")) {
                         r.at += 1;
-                        r.skipArrowBody();
+                        try r.skipArrowBody();
                         return .unknown;
                     }
                     r.at = save;
@@ -352,11 +352,11 @@ const Reader = struct {
         }
     }
 
-    fn skipArrowBody(r: *Reader) void {
+    fn skipArrowBody(r: *Reader) Allocator.Error!void {
         if (r.is("{")) {
             r.skipBalanced();
         } else {
-            _ = r.expression() catch {};
+            _ = try r.expression();
         }
     }
 
@@ -497,7 +497,7 @@ const Reader = struct {
     }
 
     fn property(r: *Reader, v: Value, name: []const u8) Value {
-        if (v == .array and std.mem.eql(u8, name, "length")) return .{ .number = std.fmt.allocPrint(r.a, "{d}", .{v.array.len}) catch return .unknown };
+        if (v == .array and std.mem.eql(u8, name, "length")) return .{ .number = r.a.print("{d}", .{v.array.len}) catch return .unknown };
         return switch (v) {
             .object => |fields| for (fields) |f| {
                 if (std.mem.eql(u8, f.key, name)) break f.value;
@@ -703,7 +703,7 @@ const Reader = struct {
         var i = low;
         while (i < high and i - low < 1000) : (i += 1) {
             const depth = r.scope.items.len;
-            try r.scope.append(r.a, .{ .name = name, .value = .{ .number = try std.fmt.allocPrint(r.a, "{d}", .{i}) } });
+            try r.scope.append(r.a, .{ .name = name, .value = .{ .number = try r.a.print("{d}", .{i}) } });
             r.at = body_at;
             try r.body();
             r.scope.shrinkRetainingCapacity(depth);
@@ -1048,8 +1048,11 @@ pub fn transcribe(gpa: Allocator, io: std.Io, root: std.Io.Dir, commit: []const 
     var none: std.ArrayList(Unread) = .empty;
     var read: usize = 0;
     for (types) |ty| for (directories) |sub| {
-        const dir_path = try std.fmt.allocPrint(a, "test/built-ins/Temporal/{s}/{s}", .{ ty, sub });
-        var dir = root.openDir(io, dir_path, .{ .iterate = true }) catch continue;
+        const dir_path = try a.print("test/built-ins/Temporal/{s}/{s}", .{ ty, sub });
+        var dir = root.openDir(io, dir_path, .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound => continue, // not every type has every method
+            else => |other| return other,
+        };
         defer dir.close(io);
         var names: std.ArrayList([]const u8) = .empty;
         var it = dir.iterate();
@@ -1063,7 +1066,7 @@ pub fn transcribe(gpa: Allocator, io: std.Io, root: std.Io.Dir, commit: []const 
         }.less);
         for (names.items) |name| {
             read += 1;
-            const path = try std.fmt.allocPrint(a, "{s}/{s}", .{ dir_path, name });
+            const path = try a.print("{s}/{s}", .{ dir_path, name });
             const src = try dir.readFileAlloc(io, name, a, .limited(1 << 20));
             const body_start = if (std.mem.find(u8, src, "---*/")) |e| e + 5 else 0;
             var lexer: Lexer = .{ .a = a, .src = src[body_start..] };
@@ -1115,7 +1118,7 @@ pub fn main(init: std.process.Init) !void {
     defer arena.deinit();
     const args = try init.minimal.args.toSlice(arena.allocator());
     if (args.len != 4) {
-        std.debug.print("usage: test262 <test262 checkout> <commit> <output directory>\n", .{});
+        std.log.err("usage: test262 <test262 checkout> <commit> <output directory>", .{});
         std.process.exit(2);
     }
     var root = try std.Io.Dir.cwd().openDir(io, args[1], .{});

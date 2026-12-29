@@ -7,6 +7,7 @@ const std = @import("std");
 const aegis = @import("aegis");
 const almanac = @import("almanac.zig");
 const test262 = @import("test262");
+const test262_tool = @import("test262_tool");
 const text = almanac.text;
 const testing = std.testing;
 const Json = std.json.Value;
@@ -695,6 +696,19 @@ fn run(r: *Runner, case: std.json.ObjectMap) Outcome {
         if (err == error.Unsupported) return .unsupported;
         return if (expect == .string) .pass else .fail;
     }
+}
+
+test "a directory of test262 that is not there is passed over, and one that does not open ends the transcription" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const none = try test262_tool.transcribe(testing.allocator, testing.io, tmp.dir, "none");
+    defer testing.allocator.free(none);
+    try testing.expect(std.mem.find(u8, none, "\"files_read\":0,") != null);
+
+    // A file where a directory belongs: there, and no directory to read.
+    try tmp.dir.createDirPath(testing.io, "test/built-ins/Temporal/PlainDate");
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "test/built-ins/Temporal/PlainDate/from", .data = "" });
+    try testing.expectError(error.NotDir, test262_tool.transcribe(testing.allocator, testing.io, tmp.dir, "none"));
 }
 
 test "test262's Temporal cases: each passes or is listed" {

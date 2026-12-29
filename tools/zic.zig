@@ -329,16 +329,16 @@ fn abbreviate(a: Allocator, format: []const u8, letters: ?[]const u8, dst: bool,
         const s: u32 = @abs(offset);
         const sign: u8 = if (offset < 0) '-' else '+';
         const numeric = if (s % 60 != 0)
-            try std.fmt.allocPrint(a, "{c}{d:0>2}{d:0>2}{d:0>2}", .{ sign, s / 3600, s / 60 % 60, s % 60 })
-        else if (s / 60 % 60 != 0)
-            try std.fmt.allocPrint(a, "{c}{d:0>2}{d:0>2}", .{ sign, s / 3600, s / 60 % 60 })
+            try a.print("{c}{d:0>2}{d:0>2}{d:0>2}", .{ sign, s / 3600, (s / 60) % 60, s % 60 })
+        else if ((s / 60) % 60 != 0)
+            try a.print("{c}{d:0>2}{d:0>2}", .{ sign, s / 3600, (s / 60) % 60 })
         else
-            try std.fmt.allocPrint(a, "{c}{d:0>2}", .{ sign, s / 3600 });
-        return std.fmt.allocPrint(a, "{s}{s}{s}", .{ format[0..at], numeric, format[at + 2 ..] });
+            try a.print("{c}{d:0>2}", .{ sign, s / 3600 });
+        return a.print("{s}{s}{s}", .{ format[0..at], numeric, format[at + 2 ..] });
     }
     if (std.mem.find(u8, format, "%s")) |at| {
         const l = letters orelse return error.NoAbbreviation;
-        return std.fmt.allocPrint(a, "{s}{s}{s}", .{ format[0..at], l, format[at + 2 ..] });
+        return a.print("{s}{s}{s}", .{ format[0..at], l, format[at + 2 ..] });
     }
     return format;
 }
@@ -456,7 +456,7 @@ pub fn compile(a: Allocator, source: *const Source, zone: *const Zone) Error!Com
                 }
                 if (use_start_left) {
                     const dst = start_offset != stdoff;
-                    const abbreviation = start_abbreviation orelse abbreviate(a, line.format, null, dst, start_offset) catch return error.NoAbbreviation;
+                    const abbreviation = (start_abbreviation orelse abbreviate(a, line.format, null, dst, start_offset)) catch return error.NoAbbreviation;
                     const t = try b.addType(.{ .offset = start_offset, .dst = dst, .abbreviation = abbreviation });
                     if (b.default_type == null and !dst) b.default_type = t;
                     try b.addTransition(start_time, t);
@@ -517,7 +517,7 @@ fn optimize(a: Allocator, out: *Compiled, default_type: usize) Error!void {
 
 /// A POSIX abbreviation: bare where it is all letters, else in angle brackets.
 fn posixName(a: Allocator, name: []const u8) Error![]const u8 {
-    for (name) |c| if (!std.ascii.isAlphabetic(c)) return std.fmt.allocPrint(a, "<{s}>", .{name});
+    for (name) |c| if (!std.ascii.isAlphabetic(c)) return a.print("<{s}>", .{name});
     return name;
 }
 
@@ -525,9 +525,9 @@ fn posixName(a: Allocator, name: []const u8) Error![]const u8 {
 fn posixClock(a: Allocator, seconds: i64) Error![]const u8 {
     const s: u64 = @abs(seconds);
     const sign = if (seconds < 0) "-" else "";
-    if (s % 60 != 0) return std.fmt.allocPrint(a, "{s}{d}:{d:0>2}:{d:0>2}", .{ sign, s / 3600, s / 60 % 60, s % 60 });
-    if (s / 60 % 60 != 0) return std.fmt.allocPrint(a, "{s}{d}:{d:0>2}", .{ sign, s / 3600, s / 60 % 60 });
-    return std.fmt.allocPrint(a, "{s}{d}", .{ sign, s / 3600 });
+    if (s % 60 != 0) return a.print("{s}{d}:{d:0>2}:{d:0>2}", .{ sign, s / 3600, (s / 60) % 60, s % 60 });
+    if ((s / 60) % 60 != 0) return a.print("{s}{d}:{d:0>2}", .{ sign, s / 3600, (s / 60) % 60 });
+    return a.print("{s}{d}", .{ sign, s / 3600 });
 }
 
 /// A rule's date and time as a POSIX string writes it (zic's stringrule).
@@ -538,7 +538,7 @@ fn posixRule(a: Allocator, r: Rule, save: i32, stdoff: i32) Error![]const u8 {
         .fixed => |d| {
             var total: u32 = 0;
             for (1..r.month) |m| total += monthLength(2001, @intCast(m));
-            date = if (r.month <= 2) try std.fmt.allocPrint(a, "{d}", .{total + d - 1}) else try std.fmt.allocPrint(a, "J{d}", .{total + d});
+            date = if (r.month <= 2) try a.print("{d}", .{total + d - 1}) else try a.print("J{d}", .{total + d});
         },
         else => {
             var week: i64 = 5;
@@ -563,13 +563,13 @@ fn posixRule(a: Allocator, r: Rule, save: i32, stdoff: i32) Error![]const u8 {
                 .fixed => unreachable,
             }
             if (wd < 0) wd += 7;
-            date = try std.fmt.allocPrint(a, "M{d}.{d}.{d}", .{ r.month, week, wd });
+            date = try a.print("M{d}.{d}.{d}", .{ r.month, week, wd });
         },
     }
     if (r.at_suffix == .ut) tod += stdoff;
     if (r.at_suffix != .wall and !r.dst) tod += save;
     if (tod == 2 * 3600) return date;
-    return std.fmt.allocPrint(a, "{s}/{s}", .{ date, try posixClock(a, tod) });
+    return a.print("{s}/{s}", .{ date, try posixClock(a, tod) });
 }
 
 /// The POSIX TZ string for the years past the table (zic's stringzone): the last line's two rules
@@ -578,7 +578,7 @@ fn footer(a: Allocator, source: *const Source, out: *const Compiled, last: *cons
     const stdoff = last.stdoff;
     const fixed = struct {
         fn f(al: Allocator, t: Type) Error![]const u8 {
-            return std.fmt.allocPrint(al, "{s}{s}", .{ try posixName(al, t.abbreviation), try posixClock(al, -@as(i64, t.offset)) });
+            return al.print("{s}{s}", .{ try posixName(al, t.abbreviation), try posixClock(al, -@as(i64, t.offset)) });
         }
     }.f;
     switch (last.rules) {
@@ -601,7 +601,7 @@ fn footer(a: Allocator, source: *const Source, out: *const Compiled, last: *cons
                 const std_name = try posixName(a, try abbreviate(a, last.format, s.letters, false, stdoff));
                 const dst_name = try posixName(a, try abbreviate(a, last.format, d.letters, true, stdoff + d.save));
                 const dst_offset = if (d.save == 3600) "" else try posixClock(a, -@as(i64, stdoff + d.save));
-                return std.fmt.allocPrint(a, "{s}{s}{s}{s},{s},{s}", .{
+                return a.print("{s}{s}{s}{s},{s},{s}", .{
                     std_name,                            try posixClock(a, -@as(i64, stdoff)), dst_name, dst_offset,
                     try posixRule(a, d, d.save, stdoff), try posixRule(a, s, d.save, stdoff),
                 });
@@ -666,6 +666,7 @@ fn needsVersion3(tz: []const u8) bool {
     while (it.next()) |part| {
         if (part.len > 0 and part[0] == '-') return true;
         const end = std.mem.findAny(u8, part, ":,") orelse part.len;
+        // glint-ignore: Z026 -- a part that begins with no number holds no rule's time
         const hours = std.fmt.parseInt(u32, part[0..end], 10) catch continue;
         if (hours > 24) return true;
     }

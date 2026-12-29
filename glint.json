@@ -1,5 +1,6 @@
 {
   "profile": "strict",
+  "paths": ["tools"],
   "seams": [
     {
       "file": "src/Database.zig",

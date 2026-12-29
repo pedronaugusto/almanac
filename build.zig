@@ -27,6 +27,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     const shakedown = b.dependency("shakedown", .{ .target = target, .optimize = optimize });
     const zic = b.createModule(.{ .root_source_file = p.path("tools/zic.zig"), .target = target, .optimize = optimize });
     const windows_tool = b.createModule(.{ .root_source_file = p.path("tools/windows.zig"), .target = target, .optimize = optimize });
+    const transcriber_module = b.createModule(.{ .root_source_file = p.path("tools/test262.zig"), .target = target, .optimize = optimize });
     const test_options = b.addOptions();
     test_options.addOption(?[]const u8, "zic_out", b.option([]const u8, "zic-out", "A directory of zic's output for the tests to compare every zone against"));
     const tests = b.addTest(.{
@@ -42,6 +43,7 @@ pub fn dev(b: *std.Build, tools: type) void {
                 .{ .name = "zoneinfo", .module = zoneinfo(b, p) },
                 .{ .name = "zic", .module = zic },
                 .{ .name = "windows_tool", .module = windows_tool },
+                .{ .name = "test262_tool", .module = transcriber_module },
                 .{ .name = "tzdata", .module = tzdata(b, p) },
                 .{ .name = "json_schema", .module = jsonSchema(b, p) },
                 .{ .name = "test262", .module = test262Cases(b, p) },
@@ -71,7 +73,7 @@ pub fn dev(b: *std.Build, tools: type) void {
     // test262's Temporal cases, transcribed from a checkout into testdata/test262/temporal.json.
     const transcriber = b.addExecutable(.{
         .name = "test262",
-        .root_module = b.createModule(.{ .root_source_file = p.path("tools/test262.zig"), .target = target, .optimize = optimize }),
+        .root_module = transcriber_module,
     });
     const transcribe = b.addRunArtifact(transcriber);
     transcribe.addArg(b.option([]const u8, "test262", "A test262 checkout to transcribe the Temporal cases from") orelse "test262");

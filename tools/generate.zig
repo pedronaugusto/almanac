@@ -12,7 +12,7 @@ pub fn main(init: std.process.Init) !void {
     defer arena.deinit();
     const args = try init.minimal.args.toSlice(arena.allocator());
     if (args.len != 4) {
-        std.debug.print("usage: generate <tzdata directory> <cldr directory> <output directory>\n", .{});
+        std.log.err("usage: generate <tzdata directory> <cldr directory> <output directory>", .{});
         std.process.exit(2);
     }
     const blob = try build(gpa, io, std.Io.Dir.cwd(), args[1]);
@@ -41,7 +41,7 @@ pub fn build(gpa: std.mem.Allocator, io: std.Io, dir: std.Io.Dir, path: []const 
     for (zic.files) |name| {
         const text = try tzdata.readFileAlloc(io, name, source.arena.allocator(), .limited(4 << 20));
         source.parse(name, text, &diagnostic) catch |err| {
-            std.debug.print("{s}:{d}: {s}\n", .{ diagnostic.file, diagnostic.line, @errorName(err) });
+            std.log.err("{s}:{d}: {t}", .{ diagnostic.file, diagnostic.line, err });
             return err;
         };
     }
