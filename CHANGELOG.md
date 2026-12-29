@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
 ### Added
 
 - `Date.next`, `Date.previous`, `Date.nextOrSame` and `Date.previousOrSame`: the nearest date of a weekday, after or
@@ -36,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/).
 - Requires Zig 0.17.1 (`minimum_zig_version`).
 - Every name a module exports has a doc comment.
 - `Database.ZoneError.TooLarge` is also what `Database.names` gives past `max_names`; from `Database.zone` it means what it did.
+- Pins aegis 0.7.0.
 
 ## [0.2.0] - 2026-12-25
 

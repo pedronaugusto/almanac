@@ -15,7 +15,7 @@ Windows' zone mapping, zoned times, text (RFC 3339, RFC 9557, ISO 8601 durations
 
 ## Install
 
-Requires Zig 0.17.1. Fetch with `zig fetch --save "git+https://github.com/pedronaugusto/almanac#v0.2.0"`, then
+Requires Zig 0.17.1. Fetch with `zig fetch --save "git+https://github.com/pedronaugusto/almanac#v0.3.0"`, then
 obtain the `almanac` module through `b.dependency` and add it to your module's imports. It depends on
 [aegis](https://github.com/pedronaugusto/aegis) alone.
 
