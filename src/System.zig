@@ -24,8 +24,9 @@ pub const Options = struct {
     /// `&almanac.tzdb`, read where the machine has no such zone. Null adds nothing to the program;
     /// Windows has no zone files, so there, with no `zoneinfo_path`, null leaves no named zone but UTC.
     embedded: ?*const Embedded = null,
-    /// Where the zone files are; null tries `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo` and
-    /// `/etc/zoneinfo`, and takes the first there is.
+    /// Where the zone files are; null tries `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo`,
+    /// `/etc/zoneinfo`, and Android's `/apex/com.android.tzdata/etc/tz` and `/system/usr/share/zoneinfo`,
+    /// and takes the first there is.
     zoneinfo_path: ?[]const u8 = null,
     max_zone_bytes: aegis.units.Bytes(u32) = .literal("1MiB"),
 };
@@ -35,7 +36,7 @@ pub const Options = struct {
 pub const OpenError = error{ NotFound, ReadFailed, Canceled };
 
 /// Where the zone files are where `zoneinfo_path` is null, in the order tried.
-const zoneinfo_paths = [_][]const u8{ "/usr/share/zoneinfo", "/usr/share/lib/zoneinfo", "/etc/zoneinfo" };
+const zoneinfo_paths = [_][]const u8{ "/usr/share/zoneinfo", "/usr/share/lib/zoneinfo", "/etc/zoneinfo", "/apex/com.android.tzdata/etc/tz", "/system/usr/share/zoneinfo" };
 
 /// Opens the machine's zone files. A machine with none (a container, Windows) is no error: the
 /// database then has `embedded` alone. A directory that is there and cannot be opened is

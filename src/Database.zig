@@ -12,7 +12,9 @@ const TimeZone = @import("TimeZone.zig");
 const units = @import("units.zig");
 const Embedded = @import("zone.zig").embedded.Embedded;
 const windows_zones = @import("zone.zig").windows;
-const target_os = @import("builtin").target.os.tag;
+const android = @import("zone.zig").android;
+const builtin_target = @import("builtin").target;
+const target_os = builtin_target.os.tag;
 const Io = std.Io;
 const Allocator = std.mem.Allocator;
 
@@ -35,7 +37,8 @@ pub const Source = enum {
 pub const Options = struct {
     /// The system's zoneinfo, opened by the caller (`/usr/share/zoneinfo` on most systems; `System`
     /// finds and opens the machine's); null where there is none (Windows) or only the embedded data
-    /// is wanted.
+    /// is wanted. Android's holds no file a zone but one of them all, `tzdata`, which is read for a
+    /// name the directory itself does not have.
     zoneinfo: ?aegis.own.Unowned(Io.Dir) = null,
     /// almanac's copy of the IANA data, `&almanac.tzdb`, read where the system has no such zone
     /// (or there is no `zoneinfo`); null reads the system's files alone. A program that names
@@ -95,7 +98,8 @@ const Stamp = struct {
 
 const Entry = struct {
     zone: Zone,
-    /// For a system file: the path read beneath `zoneinfo` (links followed) and its stamp.
+    /// For a system file: the path read beneath `zoneinfo` (links followed) and its stamp. A zone out of
+    /// Android's file has that file's.
     path: ?[]u8 = null,
     stamp: ?Stamp = null,
 };
@@ -310,12 +314,13 @@ fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
     @memcpy(changed, path);
     changed[letter] = if (std.ascii.isUpper(path[letter])) std.ascii.toLower(path[letter]) else std.ascii.toUpper(path[letter]);
     var target: [256]u8 = undefined;
-    if (dir.readLink(io, changed, &target)) |_| {} else |err| switch (err) {
-        error.NotLink => {},
-        error.FileNotFound => return true,
+    const there = if (dir.readLink(io, changed, &target)) |_| true else |err| switch (err) {
+        error.NotLink => true,
+        error.FileNotFound => false,
         error.Canceled => return error.Canceled,
         else => return error.ReadFailed,
-    }
+    };
+    if (!there) return true;
     // It ignores case, or holds both: the directory's own listing says.
     const parent = if (start == 0) "." else path[0 .. start - 1];
     var listing = dir.openDir(io, parent, .{ .iterate = true }) catch |err| return readError(err);
@@ -331,9 +336,73 @@ fn spelledSo(io: Io, dir: Io.Dir, path: []const u8) ZoneError!bool {
 /// source is asked.
 fn loadSystem(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?Entry {
     var buffer: [512]u8 = undefined;
-    const path = try resolvePath(io, dir, name, .unchecked, &buffer) orelse return null;
+    const path = try resolvePath(io, dir, name, .unchecked, &buffer) orelse return db.readBundled(io, dir, name);
     const read = try db.readZone(io, dir, path, name);
     return read;
+}
+
+/// Android's one file of zones, open, its index walked an entry at a time.
+const Bundle = struct {
+    file: Io.File,
+    stat: Io.File.Stat,
+    path: []const u8,
+    /// Where the next entry not read yet is, and where the index ends, which is where the zones start.
+    at: u32,
+    data: u32,
+    entries: [64 * android.Entry.len]u8 = undefined,
+    /// The entries read and not given yet.
+    given: usize = 0,
+    held: usize = 0,
+
+    /// The file beneath `dir`, or null where it holds none; `buffer` holds its path.
+    fn open(io: Io, dir: Io.Dir, buffer: *[512]u8) ZoneError!?Bundle {
+        const path = try resolvePath(io, dir, android.file_name, .unchecked, buffer) orelse return null;
+        const file = dir.openFile(io, path, .{ .allow_directory = false }) catch |err| return switch (err) {
+            error.FileNotFound, error.NotDir, error.IsDir => null,
+            else => readError(err),
+        };
+        errdefer file.close(io);
+        const stat = file.stat(io) catch |err| return readError(err);
+        var start: [android.Header.len]u8 = undefined;
+        const n = file.readPositionalAll(io, &start, 0) catch |err| return readError(err);
+        const header = if (n < start.len) null else try android.Header.read(&start);
+        const h = header orelse {
+            file.close(io);
+            return null;
+        };
+        return .{ .file = file, .stat = stat, .path = path, .at = h.index, .data = h.data };
+    }
+
+    fn close(b: *Bundle, io: Io) void {
+        b.file.close(io);
+    }
+
+    fn next(b: *Bundle, io: Io) ZoneError!?android.Entry {
+        if (b.given == b.held) {
+            if (b.at == b.data) return null;
+            const wanted = @min(b.entries.len, b.data - b.at);
+            const n = b.file.readPositionalAll(io, b.entries[0..wanted], b.at) catch |err| return readError(err);
+            if (n < wanted) return error.Corrupt;
+            b.at += @intCast(wanted);
+            b.given = 0;
+            b.held = wanted;
+        }
+        defer b.given += android.Entry.len;
+        return .read(b.entries[b.given..][0..android.Entry.len]);
+    }
+};
+
+/// Reads and parses the zone `name` out of Android's file beneath `dir`, or null where there is no
+/// such file or it has no such zone.
+fn readBundled(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?Entry {
+    var buffer: [512]u8 = undefined;
+    var bundle = try Bundle.open(io, dir, &buffer) orelse return null;
+    defer bundle.close(io);
+    while (try bundle.next(io)) |entry| {
+        if (!std.mem.eql(u8, entry.name(), name)) continue;
+        return try db.readPart(io, bundle.file, bundle.stat, bundle.path, .{ .start = @as(u64, bundle.data) + entry.start, .len = entry.length }, name);
+    }
+    return null;
 }
 
 /// Reads and parses one zone file beneath `dir`, its handle and owned path the caller's.
@@ -345,10 +414,18 @@ fn readZone(db: *Database, io: Io, dir: Io.Dir, path: []const u8, name: ?[]const
     };
     defer file.close(io);
     const stat = file.stat(io) catch |err| return readError(err);
-    if (aegis.units.Bytes(u64).fromRaw(stat.size).compare(db.options.max_zone_bytes.convert(u64)) == .gt) return error.TooLarge;
-    const bytes = try db.gpa.alloc(u8, @intCast(stat.size));
+    return try db.readPart(io, file, stat, path, .{ .start = 0, .len = stat.size }, name);
+}
+
+/// Where in a file a zone's TZif file is.
+const Part = struct { start: u64, len: u64 };
+
+/// Reads and parses the zone at `part` of `file`, which is `path` beneath `zoneinfo`.
+fn readPart(db: *Database, io: Io, file: Io.File, stat: Io.File.Stat, path: []const u8, part: Part, name: ?[]const u8) ZoneError!Entry {
+    if (aegis.units.Bytes(u64).fromRaw(part.len).compare(db.options.max_zone_bytes.convert(u64)) == .gt) return error.TooLarge;
+    const bytes = try db.gpa.alloc(u8, @intCast(part.len));
     defer db.gpa.free(bytes);
-    const n = file.readPositionalAll(io, bytes, 0) catch |err| return readError(err);
+    const n = file.readPositionalAll(io, bytes, part.start) catch |err| return readError(err);
     var value = TimeZone.fromTzif(db.gpa, bytes[0..n], name) catch |err| return switch (err) {
         error.Corrupt => error.Corrupt,
         error.LeapSeconds => error.LeapSeconds,
@@ -388,7 +465,7 @@ pub const NamesOptions = struct {
 };
 
 /// Every zone the sources have, for a person to choose from: the embedded data's names, and the zone
-/// files beneath `zoneinfo`, links to one that stay beneath it among them; a directory that a link reaches is
+/// files beneath `zoneinfo`, links to one that stay beneath it and what Android's `tzdata` holds among them; a directory that a link reaches is
 /// not walked. A file is a zone's where it begins as a TZif file does, which is all that is read of it: one
 /// damaged further on is listed, and `Corrupt` when it is loaded. Passed over are the second copies a system keeps: `posix/`, `right/`, `posixrules` and `localtime`.
 /// The directory is read at each call; the names are `gpa`'s, freed by `deinit`.
@@ -408,6 +485,12 @@ pub fn names(db: *const Database, io: Io, gpa: Allocator, options: NamesOptions)
         // Grows as directories are found in directories: a name's length bounds how deep.
         var at: usize = 0;
         while (at < beneath.items.items.len) : (at += 1) try listDirectory(io, dir.get(), beneath.items.items[at], &found, &beneath);
+        var buffer: [512]u8 = undefined;
+        if (try Bundle.open(io, dir.get(), &buffer)) |opened| {
+            var bundle = opened;
+            defer bundle.close(io);
+            while (try bundle.next(io)) |entry| if (validName(entry.name())) try found.add(entry.name());
+        }
     }
     found.sortOnce();
     const items = try found.items.toOwnedSlice(gpa);
@@ -511,7 +594,9 @@ fn readError(err: anyerror) ZoneError {
 /// The local zone. `tz` is the caller's `$TZ`, read as POSIX reads it: unset (null) is the
 /// system's, empty is UTC, `:name` or a zone name is that zone, anything else a POSIX TZ string.
 /// The system's is the zone the `localtime` link names (its target's path past `zoneinfo/`), or the
-/// file it reaches where that names none; with no `localtime`, UTC. almanac reads no environment.
+/// file it reaches where that names none; with no `localtime`, UTC. Windows and Android say theirs
+/// themselves, Android to a program that links libc: to another, unset is `ReadFailed` there, and the
+/// zone's name is for the caller to find and give as `tz`. almanac reads no environment.
 pub fn local(db: *Database, io: Io, tz: ?[]const u8) ZoneError!Zone {
     if (tz) |text| {
         if (text.len == 0) return db.zone(io, "UTC");
@@ -523,9 +608,16 @@ pub fn local(db: *Database, io: Io, tz: ?[]const u8) ZoneError!Zone {
         return db.builtin(rule);
     }
     if (target_os == .windows) return db.windowsLocal(io);
+    if (comptime builtin_target.abi.isAndroid()) return db.androidLocal(io);
     const etc = (db.options.localtime orelse return db.zone(io, "UTC")).get();
     var target: [512]u8 = undefined;
-    if (etc.readLink(io, "localtime", &target)) |n| {
+    const linked: ?usize = if (etc.readLink(io, "localtime", &target)) |n| n else |err| switch (err) {
+        error.NotLink => null,
+        error.FileNotFound => return db.zone(io, "UTC"),
+        error.Canceled => return error.Canceled,
+        else => return error.ReadFailed,
+    };
+    if (linked) |n| {
         const link = target[0..n];
         if (std.mem.findLast(u8, link, "zoneinfo/")) |at| {
             const name = link[at + "zoneinfo/".len ..];
@@ -533,17 +625,28 @@ pub fn local(db: *Database, io: Io, tz: ?[]const u8) ZoneError!Zone {
                 if (db.zone(io, name)) |z| return z else |err| if (err != error.ZoneNotFound) return err;
             }
         }
-    } else |err| switch (err) {
-        error.NotLink => {},
-        error.FileNotFound => return db.zone(io, "UTC"),
-        error.Canceled => return error.Canceled,
-        else => return error.ReadFailed,
     }
     // A copy, or a link naming no zone: the file it reaches, with no name.
     var entry = try db.readZone(io, etc, "localtime", null) orelse return db.zone(io, "UTC");
     if (entry.path) |p| db.gpa.free(p);
     entry.zone.from = .builtin;
     return entry.zone;
+}
+
+/// sys/system_properties.h: the length of the property's value, which with its zero is 92 bytes at most.
+extern "c" fn __system_property_get(name: [*:0]const u8, value: *[92]u8) c_int;
+
+/// Android's local zone: the property its settings keep, a zone's name or an offset as Java writes one.
+fn androidLocal(db: *Database, io: Io) ZoneError!Zone {
+    if (comptime !@import("builtin").link_libc) return error.ReadFailed;
+    var value: [92]u8 = undefined;
+    const n = __system_property_get("persist.sys.timezone", &value);
+    // Not set yet, as while a device is first started.
+    if (n <= 0) return db.zone(io, "UTC");
+    const id = value[0..@intCast(n)];
+    if (db.zone(io, id)) |z| return z else |err| if (err != error.ZoneNotFound) return err;
+    const offset = android.customOffset(id) orelse return error.ZoneNotFound;
+    return db.fixedZone(units.Offset.init(offset) catch return error.ZoneNotFound);
 }
 
 /// TIME_DYNAMIC_ZONE_INFORMATION (timezoneapi.h).
@@ -601,7 +704,9 @@ pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
         const old_path = e.value_ptr.path orelse continue;
         const old = e.value_ptr.stamp.?;
         var buffer: [512]u8 = undefined;
-        const path = try resolvePath(io, dir, e.key_ptr.*, .unchecked, &buffer) orelse {
+        const own = try resolvePath(io, dir, e.key_ptr.*, .unchecked, &buffer);
+        // With no file of its own it is out of Android's, or gone.
+        const path = own orelse try resolvePath(io, dir, android.file_name, .unchecked, &buffer) orelse {
             try gone.append(db.gpa, e.key_ptr.*);
             continue;
         };
@@ -616,7 +721,8 @@ pub fn refresh(db: *Database, io: Io) ZoneError!Refreshed {
             };
             if (Stamp.of(stat).eql(old)) continue;
         }
-        const fresh = try db.readZone(io, dir, path, e.key_ptr.*) orelse {
+        const read = if (own != null) try db.readZone(io, dir, path, e.key_ptr.*) else try db.readBundled(io, dir, e.key_ptr.*);
+        const fresh = read orelse {
             try gone.append(db.gpa, e.key_ptr.*);
             continue;
         };

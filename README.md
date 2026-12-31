@@ -82,7 +82,7 @@ std.debug.assert(std.mem.eql(u8, w.buffered(), "Fri, 21 Nov 1997 15:55:06 GMT"))
 
 The block is `examples/usage.zig`, built and run with the tests.
 
-`System` finds and opens the machine's zone files and closes them. A program that opens its directories itself (a
+`System` finds and opens the machine's zone files, Android's one file of them too, and closes them. A program that opens its directories itself (a
 sandbox, a test), or wants the embedded data alone, makes a `Database` with `Database.init`. almanac reads no
 environment: `$TZ` is the caller's to pass. A date, a time, a date-time and a span read text by `parse`, or by
 `fromText` with `text.Options`, whose `diagnostics` say where a text was refused and what was expected.

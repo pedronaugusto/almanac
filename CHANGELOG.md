@@ -6,6 +6,12 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `Database` and `System` on Android: the zones are read out of its one file of them, `tzdata`, listed by `Database.names`
+  and loaded again by `refresh` as any others are. `Database.local` is the zone its settings name, in a program that links
+  libc.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

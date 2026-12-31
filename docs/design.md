@@ -213,13 +213,20 @@ may give its own, and a damaged entry in it is `Corrupt` too.
 `local` takes the caller's `$TZ` (almanac reads no environment) as POSIX reads it: empty is UTC,
 `:name` or a zone name is that zone, anything else a POSIX TZ string. Unset, it is the zone the
 `localtime` link names (its target past `zoneinfo/`), or the file it reaches where that names none,
-or UTC where there is no `localtime`. `refresh` follows each cached system name's links again, compares
+or UTC where there is no `localtime`. On Android it is the zone its settings name (`persist.sys.timezone`), which libc alone
+gives: in a program without it, unset is `ReadFailed`, not UTC. `refresh` follows each cached system name's links again, compares
 the file it reaches, by its path, inode, size and modification time, with what was loaded, and loads the
 changed ones again as new zones; a name that reaches no file is dropped.
 
+Android has one file for all its zones, `tzdata`: a header, an index of names and places, and the TZif files end to end
+(`zone/android.zig`). A name the directory has no file of is looked for in it, so nothing says which kind a directory
+is. The index is read a piece at a time and held nowhere, `max_zone_bytes` bounds the zone taken from it, and each zone has the stamp
+of the whole file, so a new release loads each again. A file cut short or with a place outside it is
+`Corrupt`; one that does not start as Android's is another's, and is passed over.
+
 `Database` borrows its directories: it opens none. `System` is a `Database` over the machine's own, with what it
-opened: `open` takes the path given or the first there is of `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo` and
-`/etc/zoneinfo`, opens `/etc` for the `localtime` link, and `close` closes both. A machine with no zone files is no
+opened: `open` takes the path given or the first there is of `/usr/share/zoneinfo`, `/usr/share/lib/zoneinfo`,
+`/etc/zoneinfo` and Android's two (`/apex/com.android.tzdata/etc/tz`, `/system/usr/share/zoneinfo`), opens `/etc` for the `localtime` link, and `close` closes both. A machine with no zone files is no
 error, and its database has the embedded data alone; a given path that names no directory is `NotFound`; a directory
 that is there and cannot be opened is `ReadFailed`, by the rule a damaged file follows: never a silent second answer.
 The directories are lent to the database as handles, so a `System` may be moved until its first use. On Windows it
@@ -366,7 +373,8 @@ offset the zone uses. The database is checked on a temporary zoneinfo tree: name
 inside and escaping it, a link loop, damaged and oversized files, the cache's handles, `$TZ`'s forms
 and the `localtime` link, a refresh that replaces and removes zones while the old ones are held, a retargeted link's among them, under
 shakedown's quarantine allocator (where a use after free faults), and failures, a short read and a
-cancel of the reads under shakedown's FaultIo, after which the cache loads the zone as before. `System` is
+cancel of the reads under shakedown's FaultIo, after which the cache loads the zone as before. Android's
+file is written by the tests as its format says, whole, cut, pointing outside itself and mutated; no test runs on Android. `System` is
 checked under FaultIo too: its opens and closes counted, on a failed `open` as well, a machine with no zone
 files, and a directory refused; and a zone read after its system closed, under the quarantine allocator. The
 embedded database is checked byte for byte against its regeneration, every name in it loads, and its
