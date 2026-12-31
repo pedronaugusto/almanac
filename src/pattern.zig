@@ -8,7 +8,7 @@
 //! | `%Y` | the year, four digits | four digits; `%-Y` one to four |
 //! | `%C` `%y` | its century, its last two digits | without `%C`, 69 to 99 are 1969 to 1999 (POSIX) |
 //! | `%m` `%B` `%b` `%h` | the month: `11`, its name, its short name | |
-//! | `%OB` `%Ob` | the month's name standing alone | |
+//! | `%OB` `%Ob` `%OA` `%Oa` | the month's name standing alone, the weekday's | |
 //! | `%d` `%e` `%j` | the day, the day after a space, the day of the year | |
 //! | `%A` `%a` `%u` `%w` | the weekday: its name, short name, Monday 1 to 7, Sunday 0 to 6 | |
 //! | `%G` `%g` `%V` | ISO 8601's week-year, its last two digits, its week | with a weekday |

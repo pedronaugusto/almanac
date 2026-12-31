@@ -149,7 +149,7 @@ pub const Items = struct {
         }
         var d = named(letter) orelse return i.refuse(if (composite(letter) != null) "no flag on a directive that stands for several" else "a directive almanac has");
         if (alone) {
-            if (d.field != .month or d.form == .number) return i.refuse("'B' or 'b' after 'O'");
+            if ((d.field != .month and d.field != .weekday) or d.form == .number) return i.refuse("'B', 'b', 'A' or 'a' after 'O'");
             d.form = if (d.form == .name) .alone else .alone_short;
         }
         if (flag) |pad| {

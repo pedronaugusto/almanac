@@ -340,10 +340,11 @@ mean is a language's choice. There is no upper-case flag: letters past ASCII nee
 as they should be written.
 
 **Names** are the caller's to give. `Names` holds the months, the weekdays and the halves of the day, each whole and short, and the months'
-stand-alone forms (`%OB`, for a language that declines a month beside its day); `Names.english` is the default of `WriteOptions.names` and
+and weekdays' stand-alone forms (`%OB`, `%OA`, for a language that declines a month beside its day), and the ten digits of a language that
+writes dates with its own, which are then read beside `0` to `9`; `Names.english` is the default of `WriteOptions.names` and
 `ReadOptions.names`. Nothing else in a pattern depends on a language, so a package of language data gives almanac two things and
 almanac needs none of its types: a `Names` it fills from its tables, and a pattern's text for `init` (its own
-`d 'de' MMMM` turned into `%-d de %B`). What such data has that `Names` has no place for yet (other digits, more
+`d 'de' MMMM` turned into `%-d de %B`). What such data has that `Names` has no place for yet (more
 periods of the day) is a field with a default, and no caller changes. Names are read in any case of the ASCII
 letters and otherwise byte for byte, the longest that fits; one that two months share is refused.
 

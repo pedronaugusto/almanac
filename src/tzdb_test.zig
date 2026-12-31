@@ -57,6 +57,7 @@ test "regenerating the Windows table from cldr/ reproduces it, and each name it 
     defer testing.allocator.free(table);
     try testing.expectEqualStrings(@embedFile("zone/windows.zig"), table);
     try testing.expectEqualStrings("release-49", windows_zones.cldr_version);
+    try testing.expectEqualStrings("49", almanac.cldr_version);
     for (windows_zones.pairs, 0..) |p, i| {
         errdefer std.debug.print("{s} -> {s}\n", .{ p.windows, p.iana });
         try testing.expect(embedded.find(p.iana) != null);

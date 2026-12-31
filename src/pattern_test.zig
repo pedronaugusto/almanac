@@ -331,6 +331,28 @@ test "another language's names, given by the caller, written and read" {
     try testing.expectError(error.Invalid, months.read("2026", .{ .names = &odd }));
 }
 
+test "a language's own digits are written, and read beside ASCII's" {
+    var names = almanac.pattern.Names.english;
+    names.digits = &.{ "٠", "١", "٢", "٣", "٤", "٥", "٦", "٧", "٨", "٩" };
+    names.weekdays_alone = names.weekdays;
+    names.weekdays_alone.?[3] = "THURSDAY";
+    names.weekdays_alone_short = names.weekdays_short;
+    names.weekdays_alone_short.?[3] = "THU";
+    const day = Pattern(Date, .both).literal("%OA %Oa %A %a %Y-%m-%-d %j %u");
+    const value = date(2026, 3, 5);
+    try expectWritten("THURSDAY THU Thursday Thu ٢٠٢٦-٠٣-٥ ٠٦٤ ٤", day.of(value, .{ .names = &names }));
+    try testing.expect((try day.read("THURSDAY THU Thursday Thu ٢٠٢٦-٠٣-٥ ٠٦٤ ٤", .{ .names = &names })).eql(value));
+    try testing.expect((try day.read("THURSDAY THU Thursday Thu ٢٠26-03-٠٥ ٠٦٤ 4", .{ .names = &names })).eql(value));
+    try testing.expectError(error.Invalid, day.read("THURSDAY THU Thursday Thu ٢٠٢٦-٠٣- ٠٦٤ ٤", .{ .names = &names }));
+    // An offset and a count of seconds are ASCII's in every language.
+    const instant = Pattern(Timestamp, .both).literal("%Y-%m-%d %H:%M:%S%.3f %z %s");
+    const at: Timestamp = .fromRaw(784_111_777 * std.time.ns_per_s + 250 * std.time.ns_per_ms);
+    try expectWritten("١٩٩٤-١١-٠٦ ٠٨:٤٩:٣٧.٢٥٠ +0000 784111777", try instant.of(at, .{ .names = &names }));
+    try testing.expect((try instant.read("١٩٩٤-١١-٠٦ ٠٨:٤٩:٣٧.٢٥٠ +0000 784111777", .{ .names = &names })).eql(at));
+    try testing.expectError(error.Invalid, instant.read("١٩٩٤-١١-٠٦ ٠٨:٤٩:٣٧.٢٥ +0000 784111777", .{ .names = &names }));
+    try testing.expectError(error.Invalid, instant.read("١٩٩٤-١١-٠٦ ٠٨:٤٩:٣٧.٢٥٠ +0000 784111777", .{}));
+}
+
 const whole_dates = [_][]const u8{ "%F", "%Y%m%d", "%a, %d %b %Y", "%A %-d %B %Y", "%Y-%j", "%G-W%V-%u", "%Y %U %a", "%Y %W %w", "%j/%_Y", "%e.%-m.%Y %V" };
 const whole_times = [_][]const u8{ "%T%.f", "%I:%M:%S.%9f %p", "%H%M%S%9f", "%k.%M.%S.%f", "%l %P %-M %-S %f" };
 

@@ -11,6 +11,10 @@ follow [Semantic Versioning](https://semver.org/).
 - `Database` and `System` on Android: the zones are read out of its one file of them, `tzdata`, listed by `Database.names`
   and loaded again by `refresh` as any others are. `Database.local` is the zone its settings name, in a program that links
   libc.
+- `pattern.Names.digits`, for a language that writes dates with digits of its own: `%d` and every other number of a date and a time
+  are written with them, and read in them or in `0` to `9`. `weekdays_alone` and `weekdays_alone_short`, written and read by
+  `%OA` and `%Oa`, as `%OB` and `%Ob` are a month's.
+- `cldr_version`: the release of CLDR that Windows's names of zones are read by.
 
 ## [0.3.0] - 2026-12-29
 

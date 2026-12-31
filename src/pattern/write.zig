@@ -104,11 +104,12 @@ fn directive(w: *Writer, d: items.Directive, parts: *const Parts, names: *const 
         return w.writeAll(table(names, d.field, d.form)[index]);
     }
     return switch (d.field) {
-        .fraction => fraction(w, parts.time.nanosecond.raw(), d),
+        .fraction => fraction(w, parts.time.nanosecond.raw(), d, names),
         .offset => offsetWritten(w, parts.offset.seconds.raw(), d.colons),
         .abbreviation => w.writeAll(if (parts.zoned) |z| z.info().abbreviation else "UTC"),
         .zone_name => zoneName(w, parts.zoned orelse aegis.assert.never("a zoned value's pattern alone names its zone")),
-        else => padded(w, parts.number(d.field), items.width(d.field), d.pad),
+        .epoch_seconds => w.print("{d}", .{parts.epoch_seconds}),
+        else => padded(w, parts.number(d.field), items.width(d.field), d.pad, names),
     };
 }
 
@@ -121,23 +122,34 @@ pub fn table(names: *const Names, field: items.Field, form: items.Form) []const 
             .alone_short => if (names.months_alone_short) |*alone| alone else &names.months_short,
             .name, .number => &names.months,
         },
-        .weekday => if (form == .short) &names.weekdays_short else &names.weekdays,
+        .weekday => switch (form) {
+            .short => &names.weekdays_short,
+            .alone => if (names.weekdays_alone) |*alone| alone else &names.weekdays,
+            .alone_short => if (names.weekdays_alone_short) |*alone| alone else &names.weekdays_short,
+            .name, .number => &names.weekdays,
+        },
         .day_period => if (form == .short) &names.day_periods_lower else &names.day_periods,
         else => aegis.assert.never("only a month, a weekday and a half of the day have names"),
     };
 }
 
-fn padded(w: *Writer, value: i64, width: usize, pad: items.Pad) Writer.Error!void {
+fn padded(w: *Writer, value: i64, width: usize, pad: items.Pad, names: *const Names) Writer.Error!void {
     var buffer: [20]u8 = undefined;
     const digits = std.mem.print(&buffer, "{d}", .{@abs(value)}) catch aegis.assert.never("a u64 has at most twenty digits");
     const missing = width -| digits.len;
     if (pad == .space) try w.splatByteAll(' ', missing);
     if (value < 0) try w.writeByte('-');
-    if (pad == .zero) try w.splatByteAll('0', missing);
-    try w.writeAll(digits);
+    if (pad == .zero) for (0..missing) |_| try digitsOf(w, "0", names);
+    try digitsOf(w, digits, names);
 }
 
-fn fraction(w: *Writer, nanoseconds: u32, d: items.Directive) Writer.Error!void {
+/// Writes `digits`, `0` to `9`, as the language does.
+fn digitsOf(w: *Writer, digits: []const u8, names: *const Names) Writer.Error!void {
+    const own = names.digits orelse return w.writeAll(digits);
+    for (digits) |digit| try w.writeAll(own[digit - '0']);
+}
+
+fn fraction(w: *Writer, nanoseconds: u32, d: items.Directive, names: *const Names) Writer.Error!void {
     // `%.f` writes nothing for a whole second.
     if (d.point and d.digits == 0 and nanoseconds == 0) return;
     var digits: [9]u8 = undefined;
@@ -148,7 +160,7 @@ fn fraction(w: *Writer, nanoseconds: u32, d: items.Directive) Writer.Error!void 
         while (len > 1 and digits[len - 1] == '0') len -= 1;
     }
     if (d.point) try w.writeByte('.');
-    try w.writeAll(digits[0..len]);
+    try digitsOf(w, digits[0..len], names);
 }
 
 /// Seconds are written where the offset has some, whatever the form: an offset is never rounded here.

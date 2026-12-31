@@ -25,6 +25,9 @@ pub const ZoneError = Database.ZoneError;
 /// named.
 pub const tzdb = @import("zone/embedded.zig").tzdb;
 pub const Embedded = @import("zone/embedded.zig").Embedded;
+/// The release of CLDR whose table gives Windows's names of zones their IANA ones: `49`.
+pub const cldr_version = windows.cldr_version["release-".len..];
+const windows = @import("zone/windows.zig");
 
 /// An instant in a zone.
 pub const toZoned = Zoned.init;

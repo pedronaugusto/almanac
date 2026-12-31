@@ -18,10 +18,17 @@ months_alone_short: ?[12][]const u8 = null,
 weekdays: [7][]const u8,
 /// `%a`.
 weekdays_short: [7][]const u8,
+/// As they stand alone, in a calendar's heading (`%OA`); null where that is no different.
+weekdays_alone: ?[7][]const u8 = null,
+/// `%Oa`.
+weekdays_alone_short: ?[7][]const u8 = null,
 /// Before noon and after it (`%p`).
 day_periods: [2][]const u8,
 /// The same in small letters (`%P`).
 day_periods_lower: [2][]const u8,
+/// The ten digits of a language that writes dates with its own; null for `0` to `9`, which are read either way.
+/// An offset and a count of seconds (`%z`, `%s`) have `0` to `9` in every language.
+digits: ?*const [10][]const u8 = null,
 
 /// English's, the default wherever names are taken.
 pub const english: Names = .{

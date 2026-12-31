@@ -186,7 +186,7 @@ fn directive(in: *Cursor, fields: *Fields, d: items.Directive, names: *const Nam
         return put(in, start, fields, d.field, if (d.field == .day_period) index else index + 1);
     }
     switch (d.field) {
-        .fraction => if (try fraction(in, d)) |billionths| try put(in, start, fields, .fraction, billionths),
+        .fraction => if (try fraction(in, d, names)) |billionths| try put(in, start, fields, .fraction, billionths),
         .offset => {
             const seconds = try offset(in, fields, d.colons);
             try put(in, start, fields, .offset, seconds);
@@ -201,11 +201,11 @@ fn directive(in: *Cursor, fields: *Fields, d: items.Directive, names: *const Nam
         },
         .abbreviation => aegis.assert.never("a pattern that reads has no abbreviation"),
         .weekday_from_sunday => {
-            const day = try number(in, d);
+            const day = try number(in, d, names);
             // Sunday is ISO 8601's seventh.
             try put(in, start, fields, .weekday, if (day == 0) 7 else day);
         },
-        else => try put(in, start, fields, d.field, try number(in, d)),
+        else => try put(in, start, fields, d.field, try number(in, d, names)),
     }
 }
 
@@ -261,7 +261,7 @@ fn rangeOf(field: Field) Range {
 }
 
 /// A number: up to its width in digits, a padded year all four of them. A leap second is read as :59.
-fn number(in: *Cursor, d: items.Directive) ParseError!i64 {
+fn number(in: *Cursor, d: items.Directive, names: *const Names) ParseError!i64 {
     const start = in.at;
     const range = rangeOf(d.field);
     if (d.pad == .space) skipBlanks(in);
@@ -271,10 +271,9 @@ fn number(in: *Cursor, d: items.Directive) ParseError!i64 {
     const least: usize = if ((d.field == .year or d.field == .iso_year) and d.pad == .zero) most else 1;
     var value: i64 = 0;
     var count: usize = 0;
-    while (count < most and in.isDigit(0)) : (count += 1) {
-        const digit: i64 = (in.peek() orelse aegis.assert.never("a digit is here")) - '0';
+    while (count < most) : (count += 1) {
+        const digit = digitOf(in, names) orelse break;
         value = std.math.add(i64, std.math.mul(i64, value, 10) catch return in.fail("a smaller number"), digit) catch return in.fail("a smaller number");
-        in.at += 1;
     }
     if (negative) value = -value;
     if (count < least or value < range.low or value > range.high) {
@@ -284,19 +283,29 @@ fn number(in: *Cursor, d: items.Directive) ParseError!i64 {
     return if (d.field == .second) @min(value, 59) else value;
 }
 
+/// The digit here, one of the language's own or of `0` to `9`; null where there is none.
+fn digitOf(in: *Cursor, names: *const Names) ?u8 {
+    if (in.isDigit(0)) {
+        defer in.at += 1;
+        return in.rest()[0] - '0';
+    }
+    const own = names.digits orelse return null;
+    for (own, 0..) |digit, value| if (digit.len != 0 and std.mem.startsWith(u8, in.rest(), digit)) {
+        in.at += digit.len;
+        return @intCast(value);
+    };
+    return null;
+}
+
 /// A fraction's digits as nanoseconds, with its point where the directive has one: null where `%.f` finds
 /// none.
-fn fraction(in: *Cursor, d: items.Directive) ParseError!?u32 {
+fn fraction(in: *Cursor, d: items.Directive, names: *const Names) ParseError!?u32 {
     if (d.point and !in.eat('.')) return if (d.digits == 0) null else in.fail("'.' and a fraction");
-    if (d.digits != 0) {
-        var billionths = try in.digits(d.digits, "a fraction's digits");
-        for (d.digits..9) |_| billionths *= 10;
-        return billionths;
-    }
+    const most: usize = if (d.digits == 0) 9 else d.digits;
     var billionths: u32 = 0;
     var count: usize = 0;
-    while (count < 9 and in.isDigit(0)) : (count += 1) billionths = 10 * billionths + try in.digits(1, "a digit");
-    if (count == 0) return in.fail("a fraction's digits");
+    while (count < most) : (count += 1) billionths = 10 * billionths + (digitOf(in, names) orelse break);
+    if (count == 0 or count < d.digits) return in.fail("a fraction's digits");
     for (count..9) |_| billionths *= 10;
     return billionths;
 }
