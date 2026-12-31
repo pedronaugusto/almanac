@@ -343,7 +343,7 @@ fn loadSystem(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?E
 
 /// Android's one file of zones, open, its index walked an entry at a time.
 const Bundle = struct {
-    file: Io.File,
+    file: aegis.own.File,
     stat: Io.File.Stat,
     path: []const u8,
     /// Where the next entry not read yet is, and where the index ends, which is where the zones start.
@@ -370,18 +370,18 @@ const Bundle = struct {
             file.close(io);
             return null;
         };
-        return .{ .file = file, .stat = stat, .path = path, .at = h.index, .data = h.data };
+        return .{ .file = .init(file), .stat = stat, .path = path, .at = h.index, .data = h.data };
     }
 
     fn close(b: *Bundle, io: Io) void {
-        b.file.close(io);
+        b.file.deinit(io);
     }
 
     fn next(b: *Bundle, io: Io) ZoneError!?android.Entry {
         if (b.given == b.held) {
             if (b.at == b.data) return null;
             const wanted = @min(b.entries.len, b.data - b.at);
-            const n = b.file.readPositionalAll(io, b.entries[0..wanted], b.at) catch |err| return readError(err);
+            const n = b.file.borrow().readPositionalAll(io, b.entries[0..wanted], b.at) catch |err| return readError(err);
             if (n < wanted) return error.Corrupt;
             b.at += @intCast(wanted);
             b.given = 0;
@@ -400,7 +400,7 @@ fn readBundled(db: *Database, io: Io, dir: Io.Dir, name: []const u8) ZoneError!?
     defer bundle.close(io);
     while (try bundle.next(io)) |entry| {
         if (!std.mem.eql(u8, entry.name(), name)) continue;
-        return try db.readPart(io, bundle.file, bundle.stat, bundle.path, .{ .start = @as(u64, bundle.data) + entry.start, .len = entry.length }, name);
+        return try db.readPart(io, bundle.file.borrow().*, bundle.stat, bundle.path, .{ .start = @as(u64, bundle.data) + entry.start, .len = entry.length }, name);
     }
     return null;
 }
