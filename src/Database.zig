@@ -144,11 +144,14 @@ fn dropEntry(db: *Database, key: []const u8, e: *Entry) void {
     db.gpa.free(key);
 }
 
+/// The bytes of the longest zone name.
+const longest_name = 255;
+
 /// An IANA zone name as almanac reads one: components of letters, digits, `_`, `-` and `+`,
 /// separated by `/`, none empty, `.` or `..`, and no longer than 255 bytes. Anything else names no
 /// zone, so no path outside the zoneinfo directory is ever formed from a name.
 pub fn validName(name: []const u8) bool {
-    if (name.len == 0 or name.len > 255) return false;
+    if (name.len == 0 or name.len > longest_name) return false;
     var parts = std.mem.splitScalar(u8, name, '/');
     while (parts.next()) |part| {
         if (part.len == 0) return false;
@@ -455,9 +458,11 @@ fn listDirectory(io: Io, dir: Io.Dir, parent: []const u8, found: *Listing, benea
     var open = dir.openDir(io, if (parent.len == 0) "." else parent, .{ .iterate = true }) catch |err| return readError(err);
     defer open.close(io);
     var entries = open.iterate();
+    const before = if (parent.len == 0) 0 else parent.len + 1;
     while (entries.next(io) catch |err| return readError(err)) |entry| {
-        var buffer: [255]u8 = undefined;
-        const name = std.mem.print(&buffer, "{s}{s}{s}", .{ parent, if (parent.len == 0) "" else "/", entry.name }) catch continue; // glint-ignore: Z026 -- no zone has a name this long
+        if (before + entry.name.len > longest_name) continue;
+        var buffer: [longest_name]u8 = undefined;
+        const name = std.mem.print(&buffer, "{s}{s}{s}", .{ parent, if (parent.len == 0) "" else "/", entry.name }) catch aegis.assert.never("the name is no longer than the longest");
         if (!validName(name) or secondCopy(name)) continue;
         switch (entry.kind) {
             .directory => try beneath.add(name),

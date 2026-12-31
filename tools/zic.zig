@@ -641,7 +641,7 @@ pub fn writeTzif(a: Allocator, c: *const Compiled) Error![]u8 {
         };
         try indices.append(a, @intCast(at));
     }
-    const version: u8 = if (needsVersion3(c.footer)) '3' else '2';
+    const version: u8 = if (try needsVersion3(c.footer)) '3' else '2';
     const first = c.types.items[0];
     // Version 1: one type, its abbreviation.
     try header(a, &bytes, version, 0, 1, first.abbreviation.len + 1);
@@ -659,15 +659,14 @@ pub fn writeTzif(a: Allocator, c: *const Compiled) Error![]u8 {
     return bytes.items;
 }
 
-fn needsVersion3(tz: []const u8) bool {
+fn needsVersion3(tz: []const u8) error{Syntax}!bool {
     // A rule time past 24 hours or negative, after a `/`.
     var it = std.mem.splitScalar(u8, tz, '/');
     _ = it.next();
     while (it.next()) |part| {
         if (part.len > 0 and part[0] == '-') return true;
         const end = std.mem.findAny(u8, part, ":,") orelse part.len;
-        // glint-ignore: Z026 -- a part that begins with no number holds no rule's time
-        const hours = std.fmt.parseInt(u32, part[0..end], 10) catch continue;
+        const hours = std.fmt.parseInt(u32, part[0..end], 10) catch return error.Syntax;
         if (hours > 24) return true;
     }
     return false;
