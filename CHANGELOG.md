@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
 ### Added
 
 - `Database` and `System` on Android: the zones are read out of its one file of them, `tzdata`, listed by `Database.names`
@@ -15,6 +17,10 @@ follow [Semantic Versioning](https://semver.org/).
   are written with them, and read in them or in `0` to `9`. `weekdays_alone` and `weekdays_alone_short`, written and read by
   `%OA` and `%Oa`, as `%OB` and `%Ob` are a month's.
 - `cldr_version`: the release of CLDR that Windows's names of zones are read by.
+
+### Changed
+
+- Developed on preflight 0.28.0.
 
 ## [0.3.0] - 2026-12-29
 
